@@ -1,0 +1,9 @@
+# Nada de segredos no repositório
+.env
+.env.*
+*.key
+service_role*
+supabase/.temp/
+.DS_Store
+Thumbs.db
+node_modules/

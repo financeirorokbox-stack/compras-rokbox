@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Compras Rokbox — Entrar</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <div class="center">
+    <form id="form" class="card sm" autocomplete="on">
+      <h1>Compras <span style="color:var(--accent)">Rokbox</span></h1>
+      <p class="sub">Entre com seu e-mail e senha.</p>
+
+      <label for="email">E-mail</label>
+      <input id="email" type="email" required autocomplete="username" />
+
+      <label for="senha">Senha</label>
+      <input id="senha" type="password" required autocomplete="current-password" />
+
+      <button id="btn" class="block" type="submit">Entrar</button>
+      <div id="msg" class="msg"></div>
+    </form>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="assets/config.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    (async () => {
+      const params = new URLSearchParams(location.search);
+      if (params.get("inativo")) {
+        qs("#msg").className = "msg err";
+        qs("#msg").textContent = "Acesso desativado. Fale com o administrador.";
+      }
+      // Já logado? Direciona.
+      const session = await obterSessao();
+      if (session) {
+        if (senhaProvisoria(session)) location.replace("trocar-senha.html");
+        else location.replace("app.html");
+        return;
+      }
+
+      qs("#form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = qs("#btn");
+        const msg = qs("#msg");
+        msg.className = "msg";
+        msg.textContent = "";
+        btn.disabled = true;
+        const { data, error } = await sb.auth.signInWithPassword({
+          email: qs("#email").value.trim(),
+          password: qs("#senha").value,
+        });
+        if (error) {
+          msg.className = "msg err";
+          msg.textContent = "E-mail ou senha inválidos.";
+          btn.disabled = false;
+          return;
+        }
+        if (senhaProvisoria(data.session)) location.replace("trocar-senha.html");
+        else location.replace("app.html");
+      });
+    })();
+  </script>
+</body>
+</html>

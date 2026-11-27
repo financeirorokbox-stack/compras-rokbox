@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Compras Rokbox — Trocar senha</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <div class="center">
+    <form id="form" class="card sm">
+      <h1>Trocar senha</h1>
+      <p class="sub">No primeiro acesso é obrigatório definir uma senha nova.</p>
+
+      <label for="s1">Nova senha</label>
+      <input id="s1" type="password" required minlength="8" autocomplete="new-password" />
+
+      <label for="s2">Repita a nova senha</label>
+      <input id="s2" type="password" required minlength="8" autocomplete="new-password" />
+
+      <button id="btn" class="block" type="submit">Salvar e continuar</button>
+      <div id="msg" class="msg"></div>
+    </form>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="assets/config.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    (async () => {
+      // Exige login; permite entrar aqui mesmo com senha provisória.
+      const ctx = await protegerPagina({ permitirSenhaProvisoria: true });
+      if (!ctx) return;
+
+      qs("#form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = qs("#btn"), msg = qs("#msg");
+        const s1 = qs("#s1").value, s2 = qs("#s2").value;
+        msg.className = "msg"; msg.textContent = "";
+        if (s1.length < 8) { msg.className = "msg err"; msg.textContent = "Use ao menos 8 caracteres."; return; }
+        if (s1 !== s2) { msg.className = "msg err"; msg.textContent = "As senhas não conferem."; return; }
+        btn.disabled = true;
+        // Troca a senha E baixa a marca de senha provisória (user_metadata próprio).
+        const { error } = await sb.auth.updateUser({ password: s1, data: { senha_provisoria: false } });
+        if (error) {
+          msg.className = "msg err";
+          msg.textContent = error.message.includes("different from the old")
+            ? "A nova senha deve ser diferente da atual."
+            : "Não foi possível trocar a senha. Tente de novo.";
+          btn.disabled = false;
+          return;
+        }
+        msg.className = "msg ok";
+        msg.textContent = "Senha alterada. Redirecionando…";
+        setTimeout(() => location.replace("app.html"), 700);
+      });
+    })();
+  </script>
+</body>
+</html>
