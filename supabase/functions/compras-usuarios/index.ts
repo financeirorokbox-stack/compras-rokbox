@@ -16,7 +16,7 @@
 //    Nada de sistema_dados, acessos, historico, conferencia, bling-sync.
 // ============================================================================
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -82,6 +82,10 @@ Deno.serve(async (req) => {
     const { data, error } = await admin.auth.admin.getUserById(id);
     if (error) throw error;
     return data.user;
+  }
+  async function perfilPapel(id: string): Promise<string | null> {
+    const { data } = await admin.from("compras_perfis").select("papel").eq("user_id", id).maybeSingle();
+    return data?.papel ?? null;
   }
 
   try {
@@ -169,22 +173,37 @@ Deno.serve(async (req) => {
       const ehGestao = temRoleGestao(alvo);
       const perfilUpd: Record<string, unknown> = {};
 
+      // Valor final de app_metadata.compras_papel:
+      //   undefined = não mexer | null = remover | string = gravar.
+      // Sempre por merge: NUNCA toca na chave "role".
+      let novoComprasPapel: string | null | undefined = undefined;
+
       if (mudarPapel) {
         const papel = String(payload.papel);
         if (!PAPEIS.includes(papel)) return json({ error: "Papel inválido." }, 400);
         perfilUpd.papel = papel;
-        // merge -> só compras_papel; nunca toca "role"
-        await admin.auth.admin.updateUserById(userId, { app_metadata: { compras_papel: papel } });
+        novoComprasPapel = papel;
       }
 
       if (mudarAtivo) {
         const ativo = payload.ativo === true;
         perfilUpd.ativo = ativo;
-        // Conta do Gestão: NÃO bane (manteria o acesso de hoje). Só o flag ativo
-        // do Compras bloqueia o acesso ao Compras. Conta só-Compras: bane/desbane.
-        if (!ehGestao) {
-          await admin.auth.admin.updateUserById(userId, { ban_duration: ativo ? "none" : BAN_LONGO });
+        if (ativo) {
+          // Reativar: regrava compras_papel a partir do papel em compras_perfis.
+          const papelEfetivo = mudarPapel ? String(payload.papel) : await perfilPapel(userId);
+          novoComprasPapel = papelEfetivo ?? novoComprasPapel;
+          if (!ehGestao) await admin.auth.admin.updateUserById(userId, { ban_duration: "none" });
+        } else {
+          // Desativar (inclusive conta do Gestão): remove compras_papel, sem tocar no role.
+          novoComprasPapel = null;
+          // Conta só-Compras também é banida; conta do Gestão mantém o acesso de hoje.
+          if (!ehGestao) await admin.auth.admin.updateUserById(userId, { ban_duration: BAN_LONGO });
         }
+      }
+
+      if (novoComprasPapel !== undefined) {
+        // merge: grava/remove só compras_papel; preserva role, provider, providers…
+        await admin.auth.admin.updateUserById(userId, { app_metadata: { compras_papel: novoComprasPapel } });
       }
 
       const { error: uErr } = await admin.from("compras_perfis").update(perfilUpd).eq("user_id", userId);

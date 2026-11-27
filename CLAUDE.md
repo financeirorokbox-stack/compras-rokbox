@@ -58,7 +58,15 @@ supabase/functions/compras-usuarios/index.ts  Edge Function (NÃO publicada aind
 - `compras_perfis` com **RLS**: cada um lê a sua linha; admin (role=admin) lê todas.
   Escrita só pela Edge Function `compras-usuarios` (service_role), que roda com
   `verify_jwt = TRUE`, confere se quem chama é admin e grava **apenas** `compras_papel`.
-- A service_role key fica **só** nas variáveis de ambiente da Edge Function.
+- A service_role key fica **só** nas variáveis que o Supabase injeta na Edge Function
+  (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`). Nunca no código.
+- Versão do `supabase-js` **fixada** (`@2.45.4`) no import da função e no CDN do front.
+- Ao **desativar** um usuário (inclusive conta do Gestão), a função **remove** a chave
+  `compras_papel` do `app_metadata` (sem tocar no `role`); ao **reativar**, regrava
+  `compras_papel` a partir de `compras_perfis.papel`.
+- **Regra para as próximas partes:** toda policy das tabelas `compras_` confere
+  `compras_perfis.ativo = true` (não basta ter `compras_papel`). Assim, desativar
+  no `compras_perfis` corta o acesso mesmo que o JWT ainda não tenha expirado.
 
 ## Pendências desta Parte 1
 - A trava do `sistema_dados` já está aplicada e confirmada (feita em outra conversa).
