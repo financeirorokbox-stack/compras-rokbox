@@ -77,3 +77,29 @@ supabase/functions/compras-usuarios/index.ts  Edge Function (NÃO publicada aind
   2. Edge Function `compras-usuarios` (verify_jwt = TRUE)
   3. GitHub Pages
   O **primeiro usuário de teste** só é criado depois de o dono ver as telas.
+
+---
+
+## STATUS — onde paramos (2026-11-27)
+
+### Concluído
+- **Parte 1** (login, papéis, `compras_perfis`, Edge Function `compras-usuarios`, GitHub Pages) — no ar.
+- **Parte 2A-1**: tabelas `compras_fornecedores` e `compras_colecoes` (RLS + grants). Migration `0003_compras_cadastros.sql`.
+  - `compras_usuario_ativo()`: helper que confere `compras_perfis.ativo = true`.
+  - RLS: admin lê/edita tudo; demais papéis (ativos) só **leem os ativos**; INSERT/UPDATE só admin; **sem DELETE** (nunca apaga).
+- **Parte 2A-2** (carga inicial): leitura única do `sistema_dados` (fornecedoresCompras, condicoesPagamento, compras, coleções).
+  - **43 fornecedores** gravados (9 merges aplicados; prazo ligado pela condição; tipo inferido; `quem_pede` tecido→estilista). Os ~40 "só registro" (pessoas/serviços sem compras) **ficaram de fora** (são pagamentos do Contas a Pagar).
+  - **104 coleções** (RK de `colecaoLancamento` + PL de `colecoesPL` + WL do texto livre das compras). `ativa = true` só para lançamento/compra nos últimos 90 dias; + 9 coleções mensais/PL ativadas a pedido. Hoje **31 ativas**.
+- **Parte 2A-3**: telas admin `fornecedores.html` e `colecoes.html` (CRUD, nunca apaga), links no cabeçalho. **Publicadas no GitHub Pages.**
+
+### Próximo (NÃO iniciado) — Parte 2A-4 em diante
+- **`compras_solicitacoes`** (tabela + RLS + grants): empresa(Rk/Rokbox), categoria (lista fechada do Gestão), coleção, fornecedor (do cadastro), insumo/serviço, cor, qtd, unidade (tecido=kg, aviamento=un, editável), custo un., frete, desconto, custo total (calc), data limite, obs, quem pediu+quando (automático), origem=manual. Vários itens por solicitação.
+- **Tela Solicitação** (multi-item "+ outro item") + **"Meus pedidos"** (cada um vê os seus, com status).
+- **Tela Aprovação** (só admin): agrupada por coleção/fornecedor, filtros; informar **data de faturamento** → prazo do fornecedor (editável) → **parcelas iguais, centavos de sobra na última**; mostra vencimentos antes de confirmar; aprovar grava status/faturamento/prazo/vencimentos no item; recusar pede motivo; avisar vencimento no passado.
+- **NADA vai pro Contas a Pagar** nesta parte (o Gestão busca os aprovados depois).
+- Testes de RLS: solicitante não vê pedido alheio, não aprova, não lê `sistema_dados`; admin vê tudo.
+
+### Regras de trabalho combinadas
+- Migrations que **só criam tabelas `compras_`** (com RLS/grants) podem ser aplicadas direto, mostrando o resultado depois.
+- Parar para conferência em 2 momentos: (1) dados antes de gravar; (2) telas antes de publicar.
+- Parcelas: total dividido igualmente, **centavos de sobra na última**.
