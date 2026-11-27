@@ -131,6 +131,8 @@ function montarCabecalho(ctx) {
     <div class="brand">Compras <span>Rokbox</span></div>
     <nav>
       <a href="app.html">Início</a>
+      ${ctx.admin ? '<a href="fornecedores.html">Fornecedores</a>' : ""}
+      ${ctx.admin ? '<a href="colecoes.html">Coleções</a>' : ""}
       ${ctx.admin ? '<a href="usuarios.html">Usuários</a>' : ""}
     </nav>
     <div class="user">
