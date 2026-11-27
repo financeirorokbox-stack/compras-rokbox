@@ -11,11 +11,16 @@
   <main class="wrap">
     <div class="card">
       <div class="toolbar">
-        <h2>Usuários</h2>
+        <h2>Usuários do Compras</h2>
         <div class="spacer"></div>
         <button id="btn-novo">+ Novo usuário</button>
       </div>
-      <p class="hint">Cada pessoa recebe uma senha inicial e troca no primeiro acesso. Desativar bloqueia o acesso — não apaga nada.</p>
+      <p class="hint">
+        O <b>admin</b> é definido pelo Gestão (role = admin) e não aparece nesta lista.
+        Quem já tem login no Gestão (ex.: vendas) entra marcado como <span class="badge">Gestão</span>:
+        ganha acesso ao Compras <b>sem</b> mexer na senha nem no acesso de hoje.
+        Desativar bloqueia só o Compras — não apaga nada.
+      </p>
       <div id="msg" class="msg"></div>
       <table>
         <thead>
@@ -31,21 +36,19 @@
   <!-- Modal: novo usuário -->
   <div class="overlay" id="ov-novo">
     <form class="card modal" id="form-novo">
-      <h2>Novo usuário</h2>
+      <h2>Novo usuário do Compras</h2>
       <label>Nome</label>
       <input id="n-nome" type="text" required />
       <label>E-mail</label>
       <input id="n-email" type="email" required autocomplete="off" />
       <label>Papel</label>
-      <select id="n-papel">
-        <option value="compras_solicitante">Compras — Solicitante</option>
-        <option value="compras_producao">Compras — Produção</option>
-        <option value="compras_estilista">Compras — Estilista</option>
-        <option value="admin">Administrador</option>
-      </select>
+      <select id="n-papel"></select>
       <label>Senha inicial</label>
       <input id="n-senha" type="text" required minlength="8" value="" />
-      <p class="hint">A pessoa será obrigada a trocar no primeiro acesso.</p>
+      <p class="hint">
+        Pessoa nova: usa esta senha e troca no primeiro acesso.<br>
+        Já tem login no Gestão: a senha é <b>ignorada</b> e o acesso de hoje é mantido.
+      </p>
       <div class="actions">
         <button type="button" class="ghost" data-close="ov-novo">Cancelar</button>
         <button type="submit">Criar</button>
@@ -61,19 +64,26 @@
     (async () => {
       const ctx = await protegerPagina({ exigirAdmin: true });
       if (!ctx) return;
-      montarCabecalho(ctx.perfil, { mostrarUsuarios: true });
+      montarCabecalho(ctx);
 
       const linhas = qs("#linhas");
       const msg = qs("#msg");
+
+      // Opções do seletor de papel = só papéis de Compras (sem admin).
+      qs("#n-papel").innerHTML = Object.entries(PAPEIS_COMPRAS)
+        .map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
 
       function senhaAleatoria() {
         const a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
         let s = ""; for (let i = 0; i < 10; i++) s += a[Math.floor(Math.random() * a.length)];
         return s;
       }
-
       function escapar(t) {
         return String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      }
+      function opcoesPapel(sel) {
+        return Object.entries(PAPEIS_COMPRAS)
+          .map(([v, n]) => `<option value="${v}" ${sel === v ? "selected" : ""}>${n}</option>`).join("");
       }
 
       async function carregar() {
@@ -84,19 +94,15 @@
           if (!us.length) { linhas.innerHTML = '<tr><td colspan="6" class="hint">Nenhum usuário ainda.</td></tr>'; return; }
           linhas.innerHTML = us.map((u) => `
             <tr>
-              <td>${escapar(u.nome)}</td>
+              <td>${escapar(u.nome)} ${u.gestao ? '<span class="badge">Gestão</span>' : ""}</td>
               <td>${escapar(u.email)}</td>
-              <td>
-                <select data-papel="${u.user_id}">
-                  ${Object.entries(PAPEIS).map(([v, n]) => `<option value="${v}" ${u.papel === v ? "selected" : ""}>${n}</option>`).join("")}
-                </select>
-              </td>
+              <td><select data-papel="${u.user_id}">${opcoesPapel(u.papel)}</select></td>
               <td><span class="badge ${u.ativo ? "on" : "off"}">${u.ativo ? "Ativo" : "Inativo"}</span></td>
-              <td>${u.senha_provisoria ? '<span class="badge">pendente</span>' : "ok"}</td>
+              <td>${u.gestao ? "—" : (u.senha_provisoria ? '<span class="badge">pendente</span>' : "ok")}</td>
               <td><div class="row-actions">
                 <button class="ghost" data-salvar="${u.user_id}">Salvar papel</button>
                 <button class="ghost" data-toggle="${u.user_id}" data-ativo="${u.ativo}">${u.ativo ? "Desativar" : "Reativar"}</button>
-                <button class="ghost" data-reset="${u.user_id}">Resetar senha</button>
+                ${u.gestao ? "" : `<button class="ghost" data-reset="${u.user_id}">Resetar senha</button>`}
               </div></td>
             </tr>`).join("");
         } catch (e) {
@@ -121,12 +127,9 @@
             alert("Nova senha inicial: " + nova + "\nEntregue à pessoa; ela troca no primeiro acesso.");
           }
           await carregar();
-        } catch (err) {
-          msg.className = "msg err"; msg.textContent = err.message;
-        }
+        } catch (err) { msg.className = "msg err"; msg.textContent = err.message; }
       });
 
-      // Modal novo
       const ov = qs("#ov-novo");
       qs("#btn-novo").addEventListener("click", () => { qs("#n-senha").value = senhaAleatoria(); ov.classList.add("show"); });
       document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => ov.classList.remove("show")));
@@ -134,7 +137,7 @@
         e.preventDefault();
         const m = qs("#msg-novo"); m.className = "msg"; m.textContent = "";
         try {
-          await chamarUsuariosFn({
+          const r = await chamarUsuariosFn({
             action: "criar",
             nome: qs("#n-nome").value.trim(),
             email: qs("#n-email").value.trim(),
@@ -143,10 +146,13 @@
           });
           ov.classList.remove("show");
           qs("#form-novo").reset();
+          qs("#n-papel").innerHTML = Object.entries(PAPEIS_COMPRAS).map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
+          if (r.existente) {
+            msg.className = "msg ok";
+            msg.textContent = "Usuário já tinha login (Gestão): vinculado ao Compras sem alterar a senha.";
+          }
           await carregar();
-        } catch (err) {
-          m.className = "msg err"; m.textContent = err.message;
-        }
+        } catch (err) { m.className = "msg err"; m.textContent = err.message; }
       });
 
       await carregar();

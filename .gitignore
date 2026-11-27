@@ -1,3 +1,6 @@
+# Ferramentas locais (preview) — fora do site publicado
+.claude/
+
 # Nada de segredos no repositório
 .env
 .env.*

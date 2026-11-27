@@ -2,12 +2,18 @@
 // Edge Function: compras-usuarios
 // Gerencia usuários do sistema de Compras (Rokbox).
 //
-// Deploy com verify_jwt = TRUE. Além disso, esta função confere, a cada chamada,
-// se quem chama é ADMIN (app_metadata.papel = 'admin'). Usa a service_role key
-// apenas no servidor (variável de ambiente) — nunca vai para o navegador.
+// Deploy com verify_jwt = TRUE. Além disso, confere a cada chamada se quem chama
+// é ADMIN — isto é, se tem app_metadata.role === 'admin' (chave do Gestão).
+// Usa a service_role key só no servidor (variável de ambiente); nunca no navegador.
 //
-// Isolamento: só mexe em auth.users e na tabela compras_perfis. Não toca em
-// sistema_dados, acessos, historico, conferencia nem bling-sync.
+// REGRAS DE OURO:
+//  - NUNCA escreve nem altera a chave "role" (é do Gestão e libera o sistema_dados).
+//    Só grava/atualiza app_metadata.compras_papel.
+//  - compras_papel só aceita: compras_estilista | compras_producao | compras_solicitante.
+//  - Usuário que já existe no Auth (ex.: vendas do Gestão) é VINCULADO ao Compras
+//    sem trocar senha e sem banir: mantém o acesso de hoje.
+//  - Só mexe em auth.users (compras_papel) e na tabela compras_perfis.
+//    Nada de sistema_dados, acessos, historico, conferencia, bling-sync.
 // ============================================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -16,7 +22,7 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
 
-const PAPEIS = ["admin", "compras_estilista", "compras_producao", "compras_solicitante"];
+const PAPEIS = ["compras_estilista", "compras_producao", "compras_solicitante"];
 const BAN_LONGO = "876600h"; // ~100 anos = bloqueado
 
 const cors = {
@@ -30,6 +36,12 @@ function json(body: unknown, status = 200) {
     status,
     headers: { ...cors, "Content-Type": "application/json" },
   });
+}
+
+// É uma conta do Gestão? (tem a chave "role" preenchida)
+function temRoleGestao(user: any): boolean {
+  const role = user?.app_metadata?.role;
+  return typeof role === "string" && role.length > 0;
 }
 
 Deno.serve(async (req) => {
@@ -46,12 +58,12 @@ Deno.serve(async (req) => {
   const { data: { user: caller }, error: userErr } = await asCaller.auth.getUser();
   if (userErr || !caller) return json({ error: "Sessão inválida." }, 401);
 
-  // 2) Confere se é admin.
-  if ((caller.app_metadata as Record<string, unknown>)?.papel !== "admin") {
+  // 2) Só admin (role = 'admin').
+  if (caller.app_metadata?.role !== "admin") {
     return json({ error: "Acesso restrito ao administrador." }, 403);
   }
 
-  // 3) Cliente com service_role para as operações administrativas.
+  // 3) Cliente service_role para as operações administrativas.
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
@@ -59,6 +71,18 @@ Deno.serve(async (req) => {
   let payload: Record<string, any>;
   try { payload = await req.json(); } catch { return json({ error: "JSON inválido." }, 400); }
   const action = payload.action;
+
+  // Helpers que usam o service_role.
+  async function acharPorEmail(email: string) {
+    const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    if (error) throw error;
+    return data.users.find((u) => (u.email ?? "").toLowerCase() === email) ?? null;
+  }
+  async function acharPorId(id: string) {
+    const { data, error } = await admin.auth.admin.getUserById(id);
+    if (error) throw error;
+    return data.user;
+  }
 
   try {
     // ---------------------------------------------------------------- listar
@@ -71,17 +95,18 @@ Deno.serve(async (req) => {
 
       const { data: lista, error: lErr } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       if (lErr) throw lErr;
-
       const porId = new Map(lista.users.map((u) => [u.id, u]));
+
       const usuarios = (perfis ?? []).map((p) => {
-        const u = porId.get(p.user_id);
+        const u: any = porId.get(p.user_id);
         return {
           user_id: p.user_id,
           nome: p.nome,
           papel: p.papel,
           ativo: p.ativo,
           email: u?.email ?? "(sem e-mail)",
-          senha_provisoria: (u?.user_metadata as Record<string, unknown>)?.senha_provisoria === true,
+          gestao: temRoleGestao(u),
+          senha_provisoria: u?.user_metadata?.senha_provisoria === true,
         };
       });
       return json({ usuarios });
@@ -96,13 +121,29 @@ Deno.serve(async (req) => {
       if (!nome) return json({ error: "Informe o nome." }, 400);
       if (!email) return json({ error: "Informe o e-mail." }, 400);
       if (!PAPEIS.includes(papel)) return json({ error: "Papel inválido." }, 400);
-      if (senha.length < 8) return json({ error: "A senha inicial precisa de ao menos 8 caracteres." }, 400);
 
+      const existente = await acharPorEmail(email);
+
+      if (existente) {
+        // Já tem login (provavelmente Gestão): VINCULA sem mexer na senha/role.
+        // updateUserById faz merge no app_metadata -> preserva "role".
+        await admin.auth.admin.updateUserById(existente.id, {
+          app_metadata: { compras_papel: papel },
+        });
+        const { error: upErr } = await admin.from("compras_perfis").upsert({
+          user_id: existente.id, nome, papel, ativo: true,
+        });
+        if (upErr) throw upErr;
+        return json({ ok: true, existente: true, user_id: existente.id });
+      }
+
+      // Usuário novo: precisa de senha inicial e troca no 1º acesso.
+      if (senha.length < 8) return json({ error: "A senha inicial precisa de ao menos 8 caracteres." }, 400);
       const { data: novo, error: cErr } = await admin.auth.admin.createUser({
         email,
         password: senha,
         email_confirm: true,
-        app_metadata: { papel },
+        app_metadata: { compras_papel: papel }, // nunca grava "role"
         user_metadata: { nome, senha_provisoria: true },
       });
       if (cErr) throw cErr;
@@ -110,43 +151,40 @@ Deno.serve(async (req) => {
       const { error: iErr } = await admin.from("compras_perfis").insert({
         user_id: novo.user.id, nome, papel, ativo: true,
       });
-      if (iErr) {
-        // desfaz o usuário se o perfil falhar, para não deixar lixo
-        await admin.auth.admin.deleteUser(novo.user.id);
-        throw iErr;
-      }
-      return json({ ok: true, user_id: novo.user.id });
+      if (iErr) { await admin.auth.admin.deleteUser(novo.user.id); throw iErr; }
+      return json({ ok: true, existente: false, user_id: novo.user.id });
     }
 
     // ------------------------------------------------------------- atualizar
     if (action === "atualizar") {
       const userId = String(payload.user_id ?? "");
       if (!userId) return json({ error: "user_id ausente." }, 400);
+      if (userId === caller.id) return json({ error: "Não é possível alterar a própria conta aqui." }, 400);
 
       const mudarPapel = payload.papel !== undefined;
       const mudarAtivo = payload.ativo !== undefined;
       if (!mudarPapel && !mudarAtivo) return json({ error: "Nada para atualizar." }, 400);
 
-      // Protege o próprio admin de se bloquear/rebaixar sem querer.
-      if (userId === caller.id && mudarAtivo && payload.ativo === false)
-        return json({ error: "Você não pode desativar a si mesmo." }, 400);
-      if (userId === caller.id && mudarPapel && payload.papel !== "admin")
-        return json({ error: "Você não pode remover seu próprio acesso de admin." }, 400);
-
+      const alvo = await acharPorId(userId);
+      const ehGestao = temRoleGestao(alvo);
       const perfilUpd: Record<string, unknown> = {};
 
       if (mudarPapel) {
         const papel = String(payload.papel);
         if (!PAPEIS.includes(papel)) return json({ error: "Papel inválido." }, 400);
         perfilUpd.papel = papel;
-        await admin.auth.admin.updateUserById(userId, { app_metadata: { papel } });
+        // merge -> só compras_papel; nunca toca "role"
+        await admin.auth.admin.updateUserById(userId, { app_metadata: { compras_papel: papel } });
       }
 
       if (mudarAtivo) {
         const ativo = payload.ativo === true;
         perfilUpd.ativo = ativo;
-        // Desativar = banir o usuário no Auth (bloqueia login). Reativar = tirar o ban.
-        await admin.auth.admin.updateUserById(userId, { ban_duration: ativo ? "none" : BAN_LONGO });
+        // Conta do Gestão: NÃO bane (manteria o acesso de hoje). Só o flag ativo
+        // do Compras bloqueia o acesso ao Compras. Conta só-Compras: bane/desbane.
+        if (!ehGestao) {
+          await admin.auth.admin.updateUserById(userId, { ban_duration: ativo ? "none" : BAN_LONGO });
+        }
       }
 
       const { error: uErr } = await admin.from("compras_perfis").update(perfilUpd).eq("user_id", userId);
@@ -161,6 +199,10 @@ Deno.serve(async (req) => {
       if (!userId) return json({ error: "user_id ausente." }, 400);
       if (senha.length < 8) return json({ error: "A senha precisa de ao menos 8 caracteres." }, 400);
 
+      const alvo = await acharPorId(userId);
+      if (temRoleGestao(alvo)) {
+        return json({ error: "Esse usuário também usa o Gestão; a senha é gerenciada lá e não pode ser redefinida aqui." }, 400);
+      }
       await admin.auth.admin.updateUserById(userId, {
         password: senha,
         user_metadata: { senha_provisoria: true },

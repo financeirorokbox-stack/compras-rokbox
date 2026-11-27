@@ -23,12 +23,10 @@
     (async () => {
       const ctx = await protegerPagina();
       if (!ctx) return;
-      const { perfil } = ctx;
-      const ehAdmin = perfil.papel === "admin";
 
-      montarCabecalho(perfil, { mostrarUsuarios: ehAdmin });
-      qs("#ola").textContent = `Olá, ${perfil.nome || "bem-vindo(a)"}`;
-      qs("#papel-linha").textContent = `Seu papel: ${nomePapel(perfil.papel)}`;
+      montarCabecalho(ctx);
+      qs("#ola").textContent = `Olá, ${ctx.perfil.nome || "bem-vindo(a)"}`;
+      qs("#papel-linha").textContent = `Seu papel: ${nomePapel(ctx.papel)}`;
 
       // Tela inicial por papel — todas "em construção" nesta Parte 1.
       const textos = {
@@ -37,7 +35,7 @@
         compras_producao: "Área de produção — necessidades de compra. Em construção.",
         compras_solicitante: "Área do solicitante — abrir solicitações. Em construção.",
       };
-      qs("#painel").textContent = textos[perfil.papel] || "Em construção.";
+      qs("#painel").textContent = textos[ctx.papel] || "Em construção.";
     })();
   </script>
 </body>

@@ -2,13 +2,18 @@
 -- Compras Rokbox — Parte 1
 -- Tabela de perfis do sistema de Compras.  NÃO aplicar antes do seu OK.
 -- Só cria objetos NOVOS com prefixo compras_. Não altera nada do Gestão.
+--
+-- Papéis:
+--   ADMIN do Compras = quem tem app_metadata.role = 'admin' (chave do Gestão).
+--     Este projeto apenas LÊ essa chave; nunca a escreve.
+--   Papel de Compras fica em app_metadata.compras_papel e em compras_perfis.papel,
+--     valores: compras_estilista | compras_producao | compras_solicitante.
 -- ============================================================================
 
 create table if not exists public.compras_perfis (
   user_id    uuid primary key references auth.users (id) on delete cascade,
   nome       text not null,
   papel      text not null check (papel in (
-               'admin',
                'compras_estilista',
                'compras_producao',
                'compras_solicitante'
@@ -18,18 +23,18 @@ create table if not exists public.compras_perfis (
 );
 
 comment on table public.compras_perfis is
-  'Perfis do sistema de Compras (Rokbox). Projeto separado do Gestão.';
+  'Perfis do sistema de Compras (Rokbox). Projeto separado do Gestão. Admin vem de app_metadata.role=admin.';
 
 alter table public.compras_perfis enable row level security;
 
--- Helper: o chamador é admin? (lê o papel do JWT, gravado no app_metadata pela Edge Function)
+-- Helper: o chamador é admin? Lê a chave "role" do Gestão no JWT. Só leitura.
 create or replace function public.compras_e_admin()
 returns boolean
 language sql
 stable
 as $$
   select coalesce(
-    (auth.jwt() -> 'app_metadata' ->> 'papel') = 'admin',
+    (auth.jwt() -> 'app_metadata' ->> 'role') = 'admin',
     false
   );
 $$;
@@ -50,6 +55,4 @@ create policy compras_perfis_sel_admin on public.compras_perfis
 
 -- Escrita: NENHUMA policy para clientes.
 -- Toda criação/edição passa pela Edge Function compras-usuarios (service_role),
--- que também sincroniza o papel no app_metadata. Assim papel e JWT nunca saem de sincronia.
-
--- (sem GRANTs extras: o acesso é só via RLS com a chave publishable)
+-- que grava/atualiza SOMENTE app_metadata.compras_papel (nunca a chave "role").
