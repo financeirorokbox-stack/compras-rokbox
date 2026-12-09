@@ -134,3 +134,9 @@ Na chave `compras` do Gestão há categorias fora da lista / com grafia diferent
 
 ### Hand-off E — view `compras_para_cap` (campos a propor)
 `_compraPedidoId`, categoria (obrigatória), coleção (obrigatória), empresa, fornecedor, NF, parcelas e vencimentos. Itens sem categoria+coleção **não entram** e ficam marcados.
+
+### Fase M — IDENTIDADE e PREVALÊNCIA (anotado 2026-12-09; NÃO implementar ainda)
+- **Identidade = `id` do item** (o mesmo que o Gestão usa no merge: `compras.push({id:p.id})`, `porId.get(p.id)`). No Compras isso é `compras_itens.import_chave`. Planilha=`plan_…`, manual=`cmp_…`.
+- **A Fase M é UPSERT com o GESTÃO PREVALECENDO** (NÃO "do nothing"): quando o item já existe no Compras (mesma `import_chave`), os dados do **Gestão vencem** — `status`, `qtd`, valores, `pedido`, `NF`, `dataFatur`, `_compraPedidoId` etc. Motivo: um item pode estar **pendente** na cópia de teste (C1) e já **comprado/recebido** no Gestão; não pode reaparecer como pendente.
+- Itens do Gestão com `"insumo - cor"` juntos entram com o **texto inteiro em `insumo`** (não separar).
+- Gestão usa `_catDaSecaoPlanilha`, `deParaFornecedores` (chave do sistema_dados), `_colPLcasaNome`/`colecoesPL` — o C1 replica os mesmos; na Fase M reaproveitar.
