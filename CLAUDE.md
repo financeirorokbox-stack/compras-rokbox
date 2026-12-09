@@ -140,3 +140,9 @@ Na chave `compras` do Gestão há categorias fora da lista / com grafia diferent
 - **A Fase M é UPSERT com o GESTÃO PREVALECENDO** (NÃO "do nothing"): quando o item já existe no Compras (mesma `import_chave`), os dados do **Gestão vencem** — `status`, `qtd`, valores, `pedido`, `NF`, `dataFatur`, `_compraPedidoId` etc. Motivo: um item pode estar **pendente** na cópia de teste (C1) e já **comprado/recebido** no Gestão; não pode reaparecer como pendente.
 - Itens do Gestão com `"insumo - cor"` juntos entram com o **texto inteiro em `insumo`** (não separar).
 - Gestão usa `_catDaSecaoPlanilha`, `deParaFornecedores` (chave do sistema_dados), `_colPLcasaNome`/`colecoesPL` — o C1 replica os mesmos; na Fase M reaproveitar.
+
+### C1 — FEITO (2026-12-09)
+- Migration `0006_compras_importar_planilha.sql`: coluna `aviso`; funções `compras_norm`, `compras_norm_col`, `compras_importar_planilha()` (SECURITY DEFINER, **só admin**, **só lê** sistema_dados). Identidade = `id` (import_chave); solicitação **preguiçosa** (sem delete); aviso "qtd nova" **acrescentado** (concat, sem repetir).
+- Testado: 1ª rodada 9/9 inseridos (0 avisos; WALK FLEX em metros); 2ª rodada 0 inseridos (não duplica; sem solicitação vazia).
+- **pg_cron: NÃO ligar ainda.** Quando ligar: criar `compras_importar_planilha_job()` (corpo igual, **sem** a checagem `compras_e_admin`), `revoke execute from public, anon, authenticated`, e `cron.schedule(...)`. A `compras_importar_planilha()` (com checagem admin) é a do **botão**.
+- **Botão "Importar agora"** (tela admin) — ainda **NÃO** montado (MODO TESTE, nada publicado).
