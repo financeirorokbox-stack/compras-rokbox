@@ -103,3 +103,34 @@ supabase/functions/compras-usuarios/index.ts  Edge Function (NÃO publicada aind
 - Migrations que **só criam tabelas `compras_`** (com RLS/grants) podem ser aplicadas direto, mostrando o resultado depois.
 - Parar para conferência em 2 momentos: (1) dados antes de gravar; (2) telas antes de publicar.
 - Parcelas: total dividido igualmente, **centavos de sobra na última**.
+
+---
+
+## STATUS 2 — retomada (2026-12-09)
+
+Ordem acordada: **A1 → C1 → B → A2 → C2 → E → M → virada → D**.
+
+### Feito
+- **A1** (migration `0004_compras_solicitacoes.sql`): tabelas `compras_categorias` (26, lista fechada idêntica ao Gestão, com **"SACOLAS/ EMBALAGENS/ CABIDES"** com espaços), `compras_solicitacoes` (cabeçalho) e `compras_itens` (um item/linha; `custo_total` calculado; `import_chave` único p/ dedupe da planilha; status pendente/aprovado/recusado/cancelado/faturado/enviado_cap). RLS: admin tudo; dono vê/edita os seus (itens só enquanto `pendente`); **sem DELETE** (cancela). Grants sem TRUNCATE/TRIGGER/REFERENCES p/ anon/authenticated.
+
+### Regras desta retomada (fixas)
+- **MODO TESTE** até M+E conferidos: **nada aprovado no Compras vai pro Contas a Pagar**; as compras de verdade seguem no Gestão. Mostrar aviso "MODO TESTE" nas telas (a partir da A2).
+- Compras **nunca grava** na `sistema_dados` (só leitura). Hand-off = Gestão **lê** `compras_para_cap` e marca via RPC. Dedupe por `_compraPedidoId`.
+- Data de faturamento na aprovação é **prevista/editável**; quando a NF chega (D), vencimentos seguem as **duplicatas da NF**.
+- Parcela paga/conciliada **nunca** é alterada/removida; muda-se **cancelando**; reparcelar só o **saldo em aberto** (regra v844 do Gestão).
+- Consulta de andamento (qtd+status, **sem valores**) para todos os `compras_*` ativos — via view na A2.
+
+### C1 (próximo, aguardando OK) — importação da planilha
+- Ler `sistema_dados.planilhasCustoCompras` (só leitura), itens com **NECESSIDADE > 0** → inserir em `compras_itens` como `pendente`, `import_chave = planilha+ref+material`, `ON CONFLICT DO NOTHING`. Agendar via **pg_cron** (grátis) ou sob demanda. Mostrar como será antes de aplicar.
+
+### Fase M (migração) — DE-PARA DE CATEGORIAS pendente (decidir antes de gravar)
+Na chave `compras` do Gestão há categorias fora da lista / com grafia diferente. **Nada entra com categoria fora da lista.** Mostrar de-para para o dono decidir:
+- **81** sem categoria (vazio)
+- **49** em minúsculas: "Aviamentos", "Mão de Obra WL", "Aviamentos PL", "Aviamentos WL"
+- **3** "MODELAGEM PL" (não existe na lista)
+- **3** "Transfer"
+- **3** "MATERIAL DE ESCRITÓRIO"
+- **1** "Embalagem"
+
+### Hand-off E — view `compras_para_cap` (campos a propor)
+`_compraPedidoId`, categoria (obrigatória), coleção (obrigatória), empresa, fornecedor, NF, parcelas e vencimentos. Itens sem categoria+coleção **não entram** e ficam marcados.
