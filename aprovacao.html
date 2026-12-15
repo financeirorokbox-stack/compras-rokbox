@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Compras Rokbox — Aprovação</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+  <style>
+    .modo-teste { background:#3a2a0a; color:#ffcf5a; border:1px solid #6b4e12; border-radius:10px;
+      padding:10px 14px; margin-bottom:16px; font-weight:700; text-align:center; }
+    .grp-col { margin-top:18px; }
+    .grp-col > .cab { font-size:15px; font-weight:800; color:var(--txt); margin:10px 0 6px; }
+    .grp-forn { border:1px solid var(--line); border-radius:12px; margin:10px 0; overflow:hidden; }
+    .grp-forn > .cab { display:flex; align-items:center; gap:10px; padding:10px 12px; background:var(--card-2); font-weight:700; }
+    .it { display:grid; grid-template-columns: 26px 1.6fr .8fr .7fr .9fr .8fr .8fr .9fr; gap:8px; align-items:center;
+      padding:8px 12px; border-top:1px solid var(--line); font-size:13px; }
+    .it input { padding:6px 8px; font-size:13px; }
+    .it .orig { color:var(--warn); font-size:11px; }
+    .it .avisoit { color:var(--accent); font-size:12px; }
+    .it .falta { color:var(--accent); font-size:12px; font-weight:700; }
+    .cabrow { display:grid; grid-template-columns: 26px 1.6fr .8fr .7fr .9fr .8fr .8fr .9fr; gap:8px; padding:4px 12px; color:var(--muted); font-size:11px; text-transform:uppercase; }
+    .barra { position:sticky; bottom:0; background:var(--card); border-top:1px solid var(--line); padding:12px; display:flex; gap:10px; align-items:center; margin-top:14px; border-radius:0 0 12px 12px; }
+    .barra .info { color:var(--muted); font-size:13px; }
+    .prev { width:100%; border-collapse:collapse; margin-top:10px; }
+    .prev th,.prev td { border-bottom:1px solid var(--line); padding:6px 8px; font-size:13px; text-align:left; }
+    .warn-line { color:var(--warn); font-size:13px; margin-top:8px; }
+    .pill { font-size:11px; padding:1px 7px; border-radius:999px; border:1px solid var(--line); color:var(--muted); }
+  </style>
+</head>
+<body>
+  <header id="topbar"></header>
+  <main class="wrap">
+    <div class="modo-teste">⚠ MODO TESTE — nada vai para o Contas a Pagar</div>
+
+    <div class="card">
+      <div class="toolbar">
+        <h2>Aprovação de compras</h2>
+        <select id="f-colecao" style="max-width:200px"></select>
+        <select id="f-fornecedor" style="max-width:220px"></select>
+        <select id="f-quem" style="max-width:180px"></select>
+        <div class="spacer"></div>
+        <button class="ghost" id="btn-reload">Recarregar</button>
+      </div>
+      <div id="msg" class="msg"></div>
+      <div id="lista"><p class="hint">Carregando…</p></div>
+
+      <div class="barra">
+        <span class="info" id="selinfo">Nenhum item selecionado</span>
+        <div class="spacer"></div>
+        <button class="ghost" id="btn-recusar" disabled>Recusar</button>
+        <button id="btn-aprovar" disabled>Aprovar…</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:20px">
+      <h2>Pedidos aprovados <span class="hint">(só leitura)</span></h2>
+      <table>
+        <thead><tr><th>Número</th><th>Fornecedor</th><th>Empresa</th><th>Total</th><th>Parcelas</th><th>Itens</th></tr></thead>
+        <tbody id="pedidos"><tr><td colspan="6" class="hint">—</td></tr></tbody>
+      </table>
+    </div>
+  </main>
+
+  <!-- MODAL APROVAR -->
+  <div class="overlay" id="ov">
+    <div class="card modal" style="max-width:560px">
+      <h2 id="ov-titulo">Aprovar itens</h2>
+      <div id="ov-resumo" class="hint"></div>
+      <label>Empresa</label>
+      <select id="a-empresa"><option value="">(escolha)</option><option>Rk</option><option>Rokbox</option></select>
+      <label>Data de faturamento (prevista)</label>
+      <input id="a-datafat" type="date" />
+      <label>Prazo em dias (do fornecedor, editável — ex.: 60,120)</label>
+      <input id="a-prazo" type="text" />
+      <label>Número do pedido (opcional — vazio = TESTE-N automático)</label>
+      <input id="a-numero" type="text" placeholder="deixe vazio em modo teste" />
+      <label>Observação (opcional)</label>
+      <input id="a-obs" type="text" />
+      <div style="margin-top:14px"><button class="ghost" id="btn-preview">Ver parcelas</button></div>
+      <div id="preview"></div>
+      <div class="actions">
+        <button type="button" class="ghost" data-close>Cancelar</button>
+        <button id="btn-confirmar" disabled>Confirmar aprovação</button>
+      </div>
+      <div id="msg-ov" class="msg"></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+  <script src="assets/config.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    (async () => {
+      const ctx = await protegerPagina({ exigirAdmin: true });
+      if (!ctx) return;
+      montarCabecalho(ctx);
+
+      const msg = qs("#msg"), lista = qs("#lista"), ov = qs("#ov");
+      let itens = [], fornMap = {}, perfMap = {}, sel = new Set();
+
+      function esc(t){ return String(t??"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+      function money(n){ return (Math.round((+n||0)*100)/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+      function fornNome(it){ return (it.fornecedor_id && fornMap[it.fornecedor_id]?.nome) || it.fornecedor_texto || "(sem fornecedor)"; }
+      function quemPediu(it){ const o=it.solic||{}; if(o.origem==='planilha') return 'Planilha'; return perfMap[o.criado_por] || '—'; }
+
+      // ---- feriados nacionais (fixos + Sexta-feira Santa) ----
+      function pascoa(y){ const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1; return new Date(y,mo-1,da); }
+      function feriadosNacionais(y){ const f=new Set(['01-01','04-21','05-01','09-07','10-12','11-02','11-15','11-20','12-25']);
+        const p=pascoa(y), ss=new Date(p); ss.setDate(p.getDate()-2); // Sexta-feira Santa
+        const mm=String(ss.getMonth()+1).padStart(2,'0'), dd=String(ss.getDate()).padStart(2,'0'); f.add(mm+'-'+dd); return f; }
+      function alertaData(iso){ const d=new Date(iso+'T12:00:00'); const hoje=new Date(); hoje.setHours(0,0,0,0);
+        const out=[]; if(d<hoje) out.push('no passado'); const wd=d.getDay(); if(wd===0) out.push('domingo'); if(wd===6) out.push('sábado');
+        const mmdd=String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+        if(feriadosNacionais(d.getFullYear()).has(mmdd)) out.push('feriado nacional'); return out; }
+
+      async function carregar() {
+        msg.className="msg"; msg.textContent=""; sel.clear();
+        const [rf, rp, ri] = await Promise.all([
+          sb.from("compras_fornecedores").select("id,nome,prazo_dias,quem_pede"),
+          sb.from("compras_perfis").select("user_id,nome"),
+          sb.from("compras_itens").select("id,insumo,cor,qtd,unidade,custo_unit,frete,desconto,custo_total,categoria,colecao,fornecedor_id,fornecedor_texto,aviso,data_limite,solic:compras_solicitacoes(criado_por,origem)").eq("status","pendente"),
+        ]);
+        if (ri.error) { msg.className="msg err"; msg.textContent=ri.error.message; return; }
+        fornMap={}; (rf.data||[]).forEach(f=>fornMap[f.id]=f);
+        perfMap={}; (rp.data||[]).forEach(p=>perfMap[p.user_id]=p.nome);
+        itens = ri.data||[];
+        montarFiltros(); render(); carregarPedidos();
+      }
+
+      function montarFiltros() {
+        const cols=[...new Set(itens.map(i=>i.colecao||'(sem coleção)'))].sort();
+        const forns=[...new Set(itens.map(i=>fornNome(i)))].sort();
+        const quem=[...new Set(itens.map(i=>quemPediu(i)))].sort();
+        qs("#f-colecao").innerHTML='<option value="">Todas as coleções</option>'+cols.map(c=>`<option>${esc(c)}</option>`).join('');
+        qs("#f-fornecedor").innerHTML='<option value="">Todos os fornecedores</option>'+forns.map(c=>`<option>${esc(c)}</option>`).join('');
+        qs("#f-quem").innerHTML='<option value="">Todos (quem pediu)</option>'+quem.map(c=>`<option>${esc(c)}</option>`).join('');
+      }
+
+      function filtrados() {
+        const fc=qs("#f-colecao").value, ff=qs("#f-fornecedor").value, fq=qs("#f-quem").value;
+        return itens.filter(i => (!fc || (i.colecao||'(sem coleção)')===fc) && (!ff || fornNome(i)===ff) && (!fq || quemPediu(i)===fq));
+      }
+
+      function render() {
+        const arr=filtrados();
+        if(!arr.length){ lista.innerHTML='<p class="hint">Nenhum item pendente com esse filtro.</p>'; atualizarBarra(); return; }
+        // agrupa coleção > fornecedor
+        const porCol={};
+        arr.forEach(i=>{ const c=i.colecao||'(sem coleção)'; (porCol[c]=porCol[c]||{})[fornNome(i)] = (porCol[c][fornNome(i)]||[]); porCol[c][fornNome(i)].push(i); });
+        const cab = `<div class="cabrow"><span></span><span>Insumo / cor</span><span>Qtd</span><span>Un</span><span>Custo un.</span><span>Frete</span><span>Desc.</span><span>Total</span></div>`;
+        let html='';
+        Object.keys(porCol).sort().forEach(col=>{
+          html+=`<div class="grp-col"><div class="cab">📦 ${esc(col)}</div>`;
+          Object.keys(porCol[col]).sort().forEach(fn=>{
+            const its=porCol[col][fn];
+            html+=`<div class="grp-forn"><div class="cab">🏭 ${esc(fn)} <span class="pill">${its.length} item(ns)</span></div>${cab}`;
+            its.forEach(it=>{
+              const falta=[]; if(!it.categoria) falta.push('categoria'); if(!it.colecao) falta.push('coleção'); if(!it.fornecedor_id) falta.push('fornecedor');
+              html+=`<div class="it" data-id="${it.id}" data-forn="${it.fornecedor_id||''}">
+                <input type="checkbox" class="chk" ${falta.length?'disabled title="resolva o que falta antes"':''}/>
+                <div>${esc(it.insumo||'')}${it.cor?' — '+esc(it.cor):''}
+                  ${it.aviso?`<div class="avisoit">⚠ ${esc(it.aviso)}</div>`:''}
+                  ${falta.length?`<div class="falta">falta: ${falta.join(', ')}</div>`:`<div class="hint">${esc(it.categoria)} · ${esc(it.colecao)}</div>`}
+                </div>
+                <div><input class="v" data-k="qtd" value="${it.qtd??''}" data-orig="${it.qtd??''}"/><div class="orig" data-for="qtd"></div></div>
+                <div>${esc(it.unidade||'')}</div>
+                <div><input class="v" data-k="custo_unit" value="${it.custo_unit??''}" data-orig="${it.custo_unit??''}"/><div class="orig" data-for="custo_unit"></div></div>
+                <div><input class="v" data-k="frete" value="${it.frete??0}" data-orig="${it.frete??0}"/><div class="orig" data-for="frete"></div></div>
+                <div><input class="v" data-k="desconto" value="${it.desconto??0}" data-orig="${it.desconto??0}"/><div class="orig" data-for="desconto"></div></div>
+                <div class="tot">R$ ${money(it.custo_total)}</div>
+              </div>`;
+            });
+            html+=`</div>`;
+          });
+          html+=`</div>`;
+        });
+        lista.innerHTML=html;
+        // eventos
+        lista.querySelectorAll('.it').forEach(row=>{
+          const id=row.dataset.id;
+          row.querySelector('.chk').addEventListener('change', e=>{ if(e.target.checked) sel.add(id); else sel.delete(id); atualizarBarra(); });
+          row.querySelectorAll('.v').forEach(inp=>inp.addEventListener('input', ()=>{
+            const k=inp.dataset.k, orig=inp.dataset.orig;
+            const o=row.querySelector(`.orig[data-for="${k}"]`);
+            o.textContent = (String(inp.value)!==String(orig)) ? ('planilha: '+orig) : '';
+            recalcTotal(row);
+            atualizarBarra();
+          }));
+        });
+        atualizarBarra();
+      }
+
+      function valAjust(row){ const g=k=>{ const n=parseFloat(row.querySelector(`.v[data-k="${k}"]`).value); return isNaN(n)?0:n; };
+        return { id:row.dataset.id, qtd:g('qtd'), custo_unit:g('custo_unit'), frete:g('frete'), desconto:g('desconto') }; }
+      function recalcTotal(row){ const v=valAjust(row); row.querySelector('.tot').textContent='R$ '+money(v.qtd*v.custo_unit+v.frete-v.desconto); }
+
+      function selRows(){ return [...lista.querySelectorAll('.it')].filter(r=>sel.has(r.dataset.id)); }
+      function atualizarBarra() {
+        const rows=selRows();
+        const forns=new Set(rows.map(r=>r.dataset.forn));
+        const info=qs("#selinfo"); const bAp=qs("#btn-aprovar"), bRe=qs("#btn-recusar");
+        bRe.disabled = rows.length===0;
+        if(rows.length===0){ info.textContent='Nenhum item selecionado'; bAp.disabled=true; return; }
+        if(forns.size>1){ info.textContent=`${rows.length} selecionados — ⚠ de fornecedores diferentes (selecione de um só)`; bAp.disabled=true; return; }
+        const soma=rows.reduce((s,r)=>{const v=valAjust(r);return s+v.qtd*v.custo_unit+v.frete-v.desconto;},0);
+        info.textContent=`${rows.length} item(ns) · R$ ${money(soma)}`;
+        bAp.disabled=false;
+      }
+
+      qs("#f-colecao").addEventListener('change',render);
+      qs("#f-fornecedor").addEventListener('change',render);
+      qs("#f-quem").addEventListener('change',render);
+      qs("#btn-reload").addEventListener('click',carregar);
+
+      // ---- recusar ----
+      qs("#btn-recusar").addEventListener('click', async ()=>{
+        const ids=selRows().map(r=>r.dataset.id); if(!ids.length) return;
+        const motivo=prompt('Motivo da recusa (obrigatório):','');
+        if(motivo===null) return;
+        try{ await sb.rpc('compras_recusar',{p_item_ids:ids,p_motivo:motivo||''}); await carregar(); }
+        catch(e){ msg.className="msg err"; msg.textContent=e.message; }
+      });
+
+      // ---- aprovar ----
+      let aprovarRows=[];
+      qs("#btn-aprovar").addEventListener('click', ()=>{
+        aprovarRows=selRows(); if(!aprovarRows.length) return;
+        const forn=aprovarRows[0].dataset.forn;
+        qs("#ov-resumo").textContent=`${aprovarRows.length} item(ns) de ${fornMap[forn]?.nome||'—'}`;
+        qs("#a-empresa").value=''; qs("#a-datafat").value=new Date().toISOString().slice(0,10);
+        qs("#a-prazo").value=(fornMap[forn]?.prazo_dias||[]).join(',');
+        qs("#a-numero").value=''; qs("#a-obs").value='';
+        qs("#preview").innerHTML=''; qs("#btn-confirmar").disabled=true; qs("#msg-ov").textContent='';
+        ov.classList.add('show');
+      });
+      document.querySelector('[data-close]').addEventListener('click',()=>ov.classList.remove('show'));
+
+      function parsePrazo(){ return qs("#a-prazo").value.split(',').map(s=>parseInt(s.trim(),10)).filter(n=>!isNaN(n)); }
+      function pItens(){ return aprovarRows.map(valAjust); }
+
+      qs("#btn-preview").addEventListener('click', async ()=>{
+        const m=qs("#msg-ov"); m.className="msg"; m.textContent="";
+        const df=qs("#a-datafat").value, pz=parsePrazo();
+        if(!df){ m.className="msg err"; m.textContent="Informe a data de faturamento."; return; }
+        if(!pz.length){ m.className="msg err"; m.textContent="Informe ao menos um prazo."; return; }
+        try{
+          const { data, error } = await sb.rpc('compras_aprovar_preview',{p_itens:pItens(),p_data_fat:df,p_prazo_dias:pz});
+          if(error) throw error;
+          let html=`<table class="prev"><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Alerta</th></tr></thead><tbody>`;
+          (data.parcelas||[]).forEach(p=>{ const al=alertaData(p.vencimento);
+            html+=`<tr><td>${p.numero}/${p.total}</td><td>${p.vencimento.split('-').reverse().join('/')}</td><td>R$ ${money(p.valor)}</td><td class="warn-line">${al.length?('⚠ '+al.join(', ')):''}</td></tr>`; });
+          html+=`</tbody></table><div class="hint" style="margin-top:6px">Total: R$ ${money(data.total)}</div>`;
+          qs("#preview").innerHTML=html;
+          qs("#btn-confirmar").disabled=false;
+        }catch(e){ m.className="msg err"; m.textContent=e.message; }
+      });
+
+      qs("#btn-confirmar").addEventListener('click', async ()=>{
+        const m=qs("#msg-ov"); m.className="msg"; m.textContent="";
+        const emp=qs("#a-empresa").value, df=qs("#a-datafat").value, pz=parsePrazo();
+        if(!emp){ m.className="msg err"; m.textContent="Escolha a empresa."; return; }
+        try{
+          const { data, error } = await sb.rpc('compras_aprovar',{p_itens:pItens(),p_empresa:emp,p_data_fat:df,p_prazo_dias:pz,p_numero:qs("#a-numero").value||null,p_obs:qs("#a-obs").value||null});
+          if(error) throw error;
+          ov.classList.remove('show');
+          msg.className="msg ok"; msg.textContent=`Pedido ${data.numero} criado (R$ ${money(data.valor_total)}, ${data.parcelas} parcela(s)).`;
+          await carregar();
+        }catch(e){ m.className="msg err"; m.textContent=e.message; }
+      });
+
+      // ---- pedidos aprovados ----
+      async function carregarPedidos() {
+        const { data, error } = await sb.from('compras_pedidos')
+          .select('numero,empresa,valor_total,fornecedor:compras_fornecedores(nome),parcelas:compras_pedido_parcelas(id),itens:compras_itens(id)')
+          .order('criado_em',{ascending:false});
+        const tb=qs("#pedidos");
+        if(error){ tb.innerHTML=`<tr><td colspan="6" class="msg err">${esc(error.message)}</td></tr>`; return; }
+        if(!data.length){ tb.innerHTML='<tr><td colspan="6" class="hint">Nenhum pedido ainda.</td></tr>'; return; }
+        tb.innerHTML=data.map(p=>`<tr><td>${esc(p.numero)}</td><td>${esc(p.fornecedor?.nome||'—')}</td><td>${esc(p.empresa)}</td>
+          <td>R$ ${money(p.valor_total)}</td><td>${(p.parcelas||[]).length}</td><td>${(p.itens||[]).length}</td></tr>`).join('');
+      }
+
+      await carregar();
+    })();
+  </script>
+</body>
+</html>
