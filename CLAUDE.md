@@ -146,3 +146,10 @@ Na chave `compras` do Gestão há categorias fora da lista / com grafia diferent
 - Testado: 1ª rodada 9/9 inseridos (0 avisos; WALK FLEX em metros); 2ª rodada 0 inseridos (não duplica; sem solicitação vazia).
 - **pg_cron: NÃO ligar ainda.** Quando ligar: criar `compras_importar_planilha_job()` (corpo igual, **sem** a checagem `compras_e_admin`), `revoke execute from public, anon, authenticated`, e `cron.schedule(...)`. A `compras_importar_planilha()` (com checagem admin) é a do **botão**.
 - **Botão "Importar agora"** (tela admin) — ainda **NÃO** montado (MODO TESTE, nada publicado).
+
+### B1/B2 — FEITO (2026-12-15)
+- **B1** (`0008`): `compras_pedidos` (1 fornecedor + 1 empresa) + `compras_pedido_parcelas` (RLS **só admin**, nunca apaga); FK item→pedido. `0007`: `custo_total` arredondado a **2 casas**.
+- **B2 backend** (`0009`): RPCs `compras_aprovar_preview` / `compras_aprovar` / `compras_recusar` (SECURITY DEFINER, só admin). Trava `for update` + exige pendente/sem pedido; ajuste de qtd/custo/frete/desconto na aprovação (guarda `ajuste_original`); parcelas iguais (centavos na última) + rateio por grupo igual ao Gestão; validações (data/ prazos/ qtd/ custo/ desconto/ total zero); número único.
+- Testado: pedido **TESTE-1** (EXCIM, R$ 10.995,59, 2 parcelas 5497,80/5497,79, rateio 1 grupo); reaprovar → erro; recusar sem motivo → erro.
+- **Nº do pedido em MODO TESTE = `TESTE-N`** (sequência `compras_pedido_seq_teste`). **Fase M / virada:** a sequência oficial começa em **(maior `_pedidoNum` do Gestão naquele dia + 1)**, lido do banco **na hora** — nunca número fixo. (Gestão já passou de 213; em 2026-12-15 estava em #219 e continua numerando.)
+- **Tela `aprovacao.html`** — ainda **NÃO** montada (mostrar antes de publicar; MODO TESTE).
