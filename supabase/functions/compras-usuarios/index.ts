@@ -3,7 +3,9 @@
 // Gerencia usuários do sistema de Compras (Rokbox).
 //
 // Deploy com verify_jwt = TRUE. Além disso, confere a cada chamada se quem chama
-// é ADMIN — isto é, se tem app_metadata.role === 'admin' (chave do Gestão).
+// é ADMIN DO COMPRAS — isto é, app_metadata.compras_papel === 'admin' (específico do
+// Compras; NÃO o role do Gestão/Painel). A função NUNCA atribui compras_papel='admin'
+// (só os 3 papéis compras_*); o admin do Compras só se define por SQL.
 // Usa a service_role key só no servidor (variável de ambiente); nunca no navegador.
 //
 // REGRAS DE OURO:
@@ -58,9 +60,9 @@ Deno.serve(async (req) => {
   const { data: { user: caller }, error: userErr } = await asCaller.auth.getUser();
   if (userErr || !caller) return json({ error: "Sessão inválida." }, 401);
 
-  // 2) Só admin (role = 'admin').
-  if (caller.app_metadata?.role !== "admin") {
-    return json({ error: "Acesso restrito ao administrador." }, 403);
+  // 2) Só admin DO COMPRAS (app_metadata.compras_papel = 'admin'; NÃO o role do Gestão/Painel).
+  if (caller.app_metadata?.compras_papel !== "admin") {
+    return json({ error: "Acesso restrito ao administrador do Compras." }, 403);
   }
 
   // 3) Cliente service_role para as operações administrativas.

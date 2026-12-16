@@ -154,5 +154,12 @@ Na chave `compras` do Gestão há categorias fora da lista / com grafia diferent
 - **Nº do pedido em MODO TESTE = `TESTE-N`** (sequência `compras_pedido_seq_teste`). **Fase M / virada:** a sequência oficial começa em **(maior `_pedidoNum` do Gestão naquele dia + 1)**, lido do banco **na hora** — nunca número fixo. (Gestão já passou de 213; em 2026-12-15 estava em #219 e continua numerando.)
 - **Tela `aprovacao.html`** — publicada (2026-12-15): agrupa por coleção/fornecedor, ajuste na hora, preview de vencimentos (alerta passado/fim de semana/feriado nacional + Carnaval + Corpus Christi), aprovar/recusar, lista de pedidos aprovados. MODO TESTE.
 
+### Admin do Compras (2026-12-16) — corrigido
+- **Admin do Compras = `app_metadata.compras_papel='admin'`** (NÃO o `role` do Gestão/Painel). `compras_e_admin()` (migration `0010`) e a **Edge Function `compras-usuarios` v2** usam esse gate.
+- Só **financeirorokbox@** está marcado (`compras_papel='admin'`). O `+admin`/`+diretor` do Painel **não** são admin do Compras (testado: não aprovam, view devolve 0).
+- A EF/telas **nunca** atribuem `compras_papel='admin'` (só os 3 compras_*); o admin do Compras **só se define por SQL**.
+- Depois dessa mudança é preciso **logout/login** no Compras (JWT novo).
+- Pendência menor: o *fallback* de `criado_por` em `compras_aprovar`/`compras_importar_planilha` (usado só sem sessão/cron, hoje desligado) ainda busca por `role='admin'` — alinhar para `compras_papel='admin'` quando ligar o cron.
+
 ### Futuro — NÃO fazer agora (anotado)
 - **Aba separada "Mão de obra"** (combinado em 2026-11-27): romaneios das oficinas; cada peça com a **coleção/PL**; **grade por tamanho** (P/M/G…) preenchida pela produção. Fica para uma parte própria, depois de A2/E/M.
