@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Compras Rokbox — Andamento</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <header id="topbar"></header>
+  <main class="wrap">
+    <div class="card">
+      <div class="toolbar">
+        <h2>Andamento das compras</h2>
+        <input id="busca" placeholder="Buscar insumo…" style="max-width:180px"/>
+        <select id="f-col" style="max-width:180px"></select>
+        <select id="f-forn" style="max-width:200px"></select>
+        <select id="f-quem" style="max-width:160px"></select>
+        <select id="f-status" style="max-width:150px"></select>
+      </div>
+      <p class="hint">Visão da equipe — <b>quantidade e status, sem valores em R$</b>.</p>
+      <div id="msg" class="msg"></div>
+      <table>
+        <thead><tr><th>Insumo</th><th>Cat./Coleção</th><th>Fornecedor</th><th>Qtd</th><th>Status</th><th>Pedido</th><th>Quem pediu</th><th>Limite</th></tr></thead>
+        <tbody id="linhas"><tr><td colspan="8" class="hint">Carregando…</td></tr></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+  <script src="assets/config.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    (async () => {
+      const ctx = await protegerPagina();
+      if (!ctx) return;
+      montarCabecalho(ctx);
+      const msg=qs("#msg"); let dados=[];
+      function esc(t){ return String(t??"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+      const STBAD={pendente:'',aprovado:'on',recusado:'off',cancelado:'off',faturado:'on',enviado_cap:'on'};
+
+      function opts(id, arr, label){ qs(id).innerHTML=`<option value="">${label}</option>`+[...new Set(arr)].sort().map(v=>`<option>${esc(v)}</option>`).join(''); }
+
+      async function carregar(){
+        msg.className="msg"; msg.textContent="";
+        const { data, error } = await sb.from("compras_andamento")
+          .select("id,insumo,cor,qtd,unidade,categoria,colecao,fornecedor,status,data_limite,quem_pediu,numero_pedido,criado_em")
+          .order("criado_em",{ascending:false});
+        if(error){ msg.className="msg err"; msg.textContent=error.message; return; }
+        dados=data||[];
+        opts("#f-col", dados.map(d=>d.colecao||'(sem coleção)'), 'Todas as coleções');
+        opts("#f-forn", dados.map(d=>d.fornecedor||'—'), 'Todos os fornecedores');
+        opts("#f-quem", dados.map(d=>d.quem_pediu||'—'), 'Todos (quem pediu)');
+        opts("#f-status", dados.map(d=>d.status), 'Todos os status');
+        render();
+      }
+      function render(){
+        const q=qs("#busca").value.trim().toLowerCase(), fc=qs("#f-col").value, ff=qs("#f-forn").value, fq=qs("#f-quem").value, fs=qs("#f-status").value;
+        const arr=dados.filter(d=>
+          (!q || (d.insumo||'').toLowerCase().includes(q) || (d.cor||'').toLowerCase().includes(q)) &&
+          (!fc || (d.colecao||'(sem coleção)')===fc) && (!ff || (d.fornecedor||'—')===ff) &&
+          (!fq || (d.quem_pediu||'—')===fq) && (!fs || d.status===fs));
+        const tb=qs("#linhas");
+        if(!arr.length){ tb.innerHTML='<tr><td colspan="8" class="hint">Nada com esse filtro.</td></tr>'; return; }
+        tb.innerHTML=arr.map(d=>`<tr>
+          <td>${esc(d.insumo||'')}${d.cor?' — '+esc(d.cor):''}</td>
+          <td class="hint">${esc(d.categoria||'—')}<br>${esc(d.colecao||'—')}</td>
+          <td>${esc(d.fornecedor||'—')}</td>
+          <td>${d.qtd??'—'} ${esc(d.unidade||'')}</td>
+          <td><span class="badge ${STBAD[d.status]||''}">${d.status}</span></td>
+          <td>${esc(d.numero_pedido||'—')}</td>
+          <td>${esc(d.quem_pediu||'—')}</td>
+          <td>${d.data_limite?d.data_limite.split('-').reverse().join('/'):'—'}</td>
+        </tr>`).join('');
+      }
+      ["#busca","#f-col","#f-forn","#f-quem","#f-status"].forEach(s=>qs(s).addEventListener('input',render));
+      ["#f-col","#f-forn","#f-quem","#f-status"].forEach(s=>qs(s).addEventListener('change',render));
+      await carregar();
+    })();
+  </script>
+</body>
+</html>

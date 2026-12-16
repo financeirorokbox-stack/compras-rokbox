@@ -39,8 +39,9 @@ async function obterSessao() {
 }
 
 function ehAdmin(session) {
-  // Admin do Compras = role 'admin' do Gestão. O Compras só LÊ essa chave.
-  return session?.user?.app_metadata?.role === "admin";
+  // Admin do Compras = app_metadata.compras_papel === 'admin' (específico do Compras;
+  // NÃO o 'role' do Gestão/Painel). O +admin do Painel não é admin do Compras.
+  return session?.user?.app_metadata?.compras_papel === "admin";
 }
 
 function papelCompras(session) {
@@ -131,6 +132,9 @@ function montarCabecalho(ctx) {
     <div class="brand">Compras <span>Rokbox</span></div>
     <nav>
       <a href="app.html">Início</a>
+      <a href="nova-solicitacao.html">Nova solicitação</a>
+      <a href="meus-pedidos.html">Meus pedidos</a>
+      <a href="andamento.html">Andamento</a>
       ${ctx.admin ? '<a href="aprovacao.html">Aprovação</a>' : ""}
       ${ctx.admin ? '<a href="fornecedores.html">Fornecedores</a>' : ""}
       ${ctx.admin ? '<a href="colecoes.html">Coleções</a>' : ""}
@@ -142,4 +146,12 @@ function montarCabecalho(ctx) {
     </div>`;
   const b = qs("#btn-sair");
   if (b) b.addEventListener("click", sair);
+  // Faixa MODO TESTE em todas as telas (uma vez), logo abaixo do cabeçalho.
+  if (!document.getElementById("modo-teste-faixa")) {
+    const d = document.createElement("div");
+    d.id = "modo-teste-faixa";
+    d.className = "modo-teste";
+    d.textContent = "⚠ MODO TESTE — nada vai para o Contas a Pagar";
+    el.insertAdjacentElement("afterend", d);
+  }
 }

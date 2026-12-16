@@ -28,14 +28,15 @@
       qs("#ola").textContent = `Olá, ${ctx.perfil.nome || "bem-vindo(a)"}`;
       qs("#papel-linha").textContent = `Seu papel: ${nomePapel(ctx.papel)}`;
 
-      // Tela inicial por papel — todas "em construção" nesta Parte 1.
-      const textos = {
-        admin: "Painel do administrador — aprovações e visão geral. Em construção.",
-        compras_estilista: "Área do estilista — pedidos de aviamentos. Em construção.",
-        compras_producao: "Área de produção — necessidades de compra. Em construção.",
-        compras_solicitante: "Área do solicitante — abrir solicitações. Em construção.",
-      };
-      qs("#painel").textContent = textos[ctx.papel] || "Em construção.";
+      // Atalhos por papel.
+      const painel = qs("#painel");
+      painel.style.textAlign = "left";
+      const link = (href, txt) => `<a href="${href}"><button style="margin:4px 8px 4px 0">${txt}</button></a>`;
+      let html = `<p>Atalhos:</p><div>${link("nova-solicitacao.html","+ Nova solicitação")}${link("meus-pedidos.html","Meus pedidos")}${link("andamento.html","Andamento")}</div>`;
+      if (ctx.admin) {
+        html += `<p style="margin-top:14px">Admin:</p><div>${link("aprovacao.html","Aprovação")}${link("fornecedores.html","Fornecedores")}${link("colecoes.html","Coleções")}${link("usuarios.html","Usuários")}</div>`;
+      }
+      painel.innerHTML = html;
     })();
   </script>
 </body>

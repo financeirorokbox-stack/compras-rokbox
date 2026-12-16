@@ -116,3 +116,6 @@ td button { padding: 6px 10px; font-size: 13px; }
 .overlay.show { display: grid; }
 .modal { width: 100%; max-width: 440px; }
 .modal .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+
+/* Faixa MODO TESTE (injetada pelo cabeçalho em todas as telas) */
+.modo-teste { background:#3a2a0a; color:#ffcf5a; border-bottom:1px solid #6b4e12; padding:8px 14px; font-weight:700; text-align:center; font-size:13px; }

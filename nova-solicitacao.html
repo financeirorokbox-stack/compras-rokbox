@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Compras Rokbox — Nova solicitação</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+  <style>
+    .item { border:1px solid var(--line); border-radius:12px; padding:12px; margin:10px 0; }
+    .item .grid { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px; }
+    .item .grid3 { display:grid; grid-template-columns: 1fr .5fr .5fr .7fr .7fr; gap:10px; }
+    .item .cab { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+    .item .cab .tot { margin-left:auto; color:var(--muted); }
+    label.sm { margin:6px 0 4px; }
+  </style>
+</head>
+<body>
+  <header id="topbar"></header>
+  <main class="wrap">
+    <div class="card">
+      <h1>Nova solicitação</h1>
+      <p class="sub">Vários itens numa solicitação. Entra como <b>pendente</b> para aprovação.</p>
+
+      <label>Observação da solicitação (opcional)</label>
+      <input id="obs-geral" type="text" />
+
+      <div id="itens"></div>
+      <div style="margin-top:10px"><button class="ghost" id="btn-add">+ outro item</button>
+        <span class="hint" style="margin-left:12px">Total geral: <b id="tot-geral">R$ 0,00</b></span></div>
+
+      <button class="block" id="btn-enviar" style="margin-top:18px">Enviar solicitação</button>
+      <div id="msg" class="msg"></div>
+    </div>
+  </main>
+
+  <template id="tpl-item">
+    <div class="item">
+      <div class="cab"><b class="n"></b><span class="tot">R$ 0,00</span>
+        <button type="button" class="ghost rm" style="padding:4px 10px">remover</button></div>
+      <div class="grid">
+        <div><label class="sm">Categoria</label><select class="f cat"></select></div>
+        <div><label class="sm">Coleção</label><select class="f col"></select></div>
+        <div><label class="sm">Fornecedor</label><select class="f forn"></select></div>
+      </div>
+      <div class="grid3" style="margin-top:8px">
+        <div><label class="sm">Insumo / serviço</label><input class="f insumo" type="text"/></div>
+        <div><label class="sm">Cor</label><input class="f cor" type="text"/></div>
+        <div><label class="sm">Qtd</label><input class="f qtd" type="number" step="0.01" min="0"/></div>
+        <div><label class="sm">Unidade</label><select class="f un"><option>kg</option><option>un</option><option>m</option></select></div>
+        <div><label class="sm">Custo un. (opcional)</label><input class="f cu" type="number" step="0.01" min="0"/></div>
+      </div>
+      <div class="grid" style="margin-top:8px">
+        <div><label class="sm">Data limite (opcional)</label><input class="f dl" type="date"/></div>
+        <div style="grid-column:span 2"><label class="sm">Observação do item (opcional)</label><input class="f obs" type="text"/></div>
+      </div>
+    </div>
+  </template>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+  <script src="assets/config.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    (async () => {
+      const ctx = await protegerPagina();
+      if (!ctx) return;
+      montarCabecalho(ctx);
+      const uid = ctx.session.user.id;
+
+      const [rc, rk, rf] = await Promise.all([
+        sb.from("compras_categorias").select("nome,grupo,ordem").eq("ativa",true).order("ordem"),
+        sb.from("compras_colecoes").select("nome").eq("ativa",true).order("nome"),
+        sb.from("compras_fornecedores").select("id,nome,tipo").eq("ativo",true).order("nome"),
+      ]);
+      const cats=rc.data||[], cols=rk.data||[], forns=rf.data||[];
+      const optC = '<option value="">—</option>'+cats.map(c=>`<option>${esc(c.nome)}</option>`).join('');
+      const optK = '<option value="">—</option>'+cols.map(c=>`<option>${esc(c.nome)}</option>`).join('');
+      const optF = '<option value="">—</option>'+forns.map(f=>`<option value="${f.id}" data-tipo="${esc(f.tipo||'')}">${esc(f.nome)}</option>`).join('');
+
+      function esc(t){ return String(t??"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+      function money(n){ return (Math.round((+n||0)*100)/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+      const cont = qs("#itens");
+      function addItem() {
+        const node = qs("#tpl-item").content.firstElementChild.cloneNode(true);
+        node.querySelector('.cat').innerHTML=optC;
+        node.querySelector('.col').innerHTML=optK;
+        node.querySelector('.forn').innerHTML=optF;
+        node.querySelector('.rm').addEventListener('click', ()=>{ node.remove(); renumerar(); total(); });
+        node.querySelector('.cat').addEventListener('change', e=>{
+          const v=e.target.value.toUpperCase(); const un=node.querySelector('.un');
+          if(v.startsWith('TECIDO')) un.value='kg'; else if(v.startsWith('AVIAMENTO')) un.value='un';
+        });
+        node.querySelectorAll('.qtd,.cu').forEach(i=>i.addEventListener('input',total));
+        cont.appendChild(node); renumerar(); total();
+      }
+      function renumerar(){ [...cont.children].forEach((it,i)=>it.querySelector('.n').textContent='Item '+(i+1)); }
+      function itemTotal(it){ const q=+it.querySelector('.qtd').value||0, c=+it.querySelector('.cu').value||0; return q*c; }
+      function total(){ let s=0; [...cont.children].forEach(it=>{ const t=itemTotal(it); it.querySelector('.tot').textContent='R$ '+money(t); s+=t; }); qs("#tot-geral").textContent='R$ '+money(s); }
+
+      qs("#btn-add").addEventListener('click', addItem);
+      addItem();
+
+      qs("#btn-enviar").addEventListener('click', async ()=>{
+        const msg=qs("#msg"); msg.className="msg"; msg.textContent="";
+        const rows=[]; let erro="";
+        [...cont.children].forEach((it,i)=>{
+          const g=s=>it.querySelector(s).value.trim();
+          const categoria=g('.cat'), colecao=g('.col'), forn=it.querySelector('.forn').value, insumo=g('.insumo');
+          const qtd=parseFloat(it.querySelector('.qtd').value), un=g('.un'), cu=it.querySelector('.cu').value;
+          if(!categoria||!colecao||!forn||!insumo||!(qtd>0)||!un){ erro=erro||`Item ${i+1}: preencha categoria, coleção, fornecedor, insumo, qtd (>0) e unidade.`; return; }
+          rows.push({ categoria, colecao, fornecedor_id:forn, insumo, cor:g('.cor')||null, qtd, unidade:un,
+            custo_unit: cu===''?null:parseFloat(cu), data_limite: g('.dl')||null, obs: g('.obs')||null, status:'pendente' });
+        });
+        if(erro){ msg.className="msg err"; msg.textContent=erro; return; }
+        if(!rows.length){ msg.className="msg err"; msg.textContent="Adicione ao menos um item."; return; }
+        try{
+          const { data: sol, error: e1 } = await sb.from("compras_solicitacoes")
+            .insert({ criado_por: uid, origem:'manual', obs: qs("#obs-geral").value||null }).select("id").single();
+          if(e1) throw e1;
+          const { error: e2 } = await sb.from("compras_itens").insert(rows.map(r=>({ ...r, solicitacao_id: sol.id })));
+          if(e2) throw e2;
+          msg.className="msg ok"; msg.textContent=`Solicitação enviada com ${rows.length} item(ns). Redirecionando…`;
+          setTimeout(()=>location.href="meus-pedidos.html", 900);
+        }catch(e){ msg.className="msg err"; msg.textContent=e.message; }
+      });
+    })();
+  </script>
+</body>
+</html>

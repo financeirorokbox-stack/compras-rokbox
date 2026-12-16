@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Compras Rokbox — Meus pedidos</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <header id="topbar"></header>
+  <main class="wrap">
+    <div class="card">
+      <div class="toolbar"><h2>Meus pedidos</h2><div class="spacer"></div>
+        <a href="nova-solicitacao.html"><button>+ Nova solicitação</button></a></div>
+      <p class="hint">Você pode editar ou cancelar um item só enquanto ele está <b>pendente</b>.</p>
+      <div id="msg" class="msg"></div>
+      <table>
+        <thead><tr><th>Insumo</th><th>Cat./Coleção</th><th>Fornecedor</th><th>Qtd</th><th>Custo un.</th><th>Total</th><th>Status</th><th>Pedido</th><th></th></tr></thead>
+        <tbody id="linhas"><tr><td colspan="9" class="hint">Carregando…</td></tr></tbody>
+      </table>
+    </div>
+  </main>
+
+  <div class="overlay" id="ov">
+    <form class="card modal" id="form">
+      <h2>Editar item (pendente)</h2>
+      <input type="hidden" id="e-id"/>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div><label>Categoria</label><select id="e-cat"></select></div>
+        <div><label>Coleção</label><select id="e-col"></select></div>
+        <div><label>Fornecedor</label><select id="e-forn"></select></div>
+        <div><label>Insumo</label><input id="e-insumo" type="text"/></div>
+        <div><label>Cor</label><input id="e-cor" type="text"/></div>
+        <div><label>Unidade</label><select id="e-un"><option>kg</option><option>un</option><option>m</option></select></div>
+        <div><label>Qtd</label><input id="e-qtd" type="number" step="0.01" min="0"/></div>
+        <div><label>Custo un. (opcional)</label><input id="e-cu" type="number" step="0.01" min="0"/></div>
+        <div><label>Data limite</label><input id="e-dl" type="date"/></div>
+        <div><label>Observação</label><input id="e-obs" type="text"/></div>
+      </div>
+      <div class="actions"><button type="button" class="ghost" data-close>Cancelar</button><button type="submit">Salvar</button></div>
+      <div id="msg-ov" class="msg"></div>
+    </form>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+  <script src="assets/config.js"></script>
+  <script src="assets/app.js"></script>
+  <script>
+    (async () => {
+      const ctx = await protegerPagina();
+      if (!ctx) return;
+      montarCabecalho(ctx);
+      const uid = ctx.session.user.id;
+      const msg=qs("#msg"), ov=qs("#ov"); let dados=[], cats=[], cols=[], forns=[];
+
+      function esc(t){ return String(t??"").replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+      function money(n){ return n==null?'—':(Math.round((+n||0)*100)/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+      const STBAD={pendente:'',aprovado:'on',recusado:'off',cancelado:'off',faturado:'on',enviado_cap:'on'};
+
+      async function carregar() {
+        msg.className="msg"; msg.textContent="";
+        const [ri, rv, rc, rk, rf] = await Promise.all([
+          sb.from("compras_itens").select("id,insumo,cor,categoria,colecao,qtd,unidade,custo_unit,custo_total,status,motivo_recusa,data_limite,fornecedor:compras_fornecedores(nome),solic:compras_solicitacoes(criado_por,criado_em)").order("criado_em",{ascending:false}),
+          sb.from("compras_andamento").select("id,numero_pedido"),
+          sb.from("compras_categorias").select("nome").eq("ativa",true).order("ordem"),
+          sb.from("compras_colecoes").select("nome").eq("ativa",true).order("nome"),
+          sb.from("compras_fornecedores").select("id,nome").eq("ativo",true).order("nome"),
+        ]);
+        if(ri.error){ msg.className="msg err"; msg.textContent=ri.error.message; return; }
+        cats=rc.data||[]; cols=rk.data||[]; forns=rf.data||[];
+        const num={}; (rv.data||[]).forEach(x=>num[x.id]=x.numero_pedido);
+        dados=(ri.data||[]).filter(i=>i.solic && i.solic.criado_por===uid);
+        const tb=qs("#linhas");
+        if(!dados.length){ tb.innerHTML='<tr><td colspan="9" class="hint">Você ainda não tem pedidos.</td></tr>'; return; }
+        tb.innerHTML=dados.map(i=>`<tr>
+          <td>${esc(i.insumo||'')}${i.cor?' — '+esc(i.cor):''}</td>
+          <td class="hint">${esc(i.categoria||'—')}<br>${esc(i.colecao||'—')}</td>
+          <td>${esc(i.fornecedor?.nome||'—')}</td>
+          <td>${i.qtd??'—'} ${esc(i.unidade||'')}</td>
+          <td>R$ ${money(i.custo_unit)}</td>
+          <td>R$ ${money(i.custo_total)}</td>
+          <td><span class="badge ${STBAD[i.status]||''}">${i.status}</span>${i.status==='recusado'&&i.motivo_recusa?`<div class="hint">motivo: ${esc(i.motivo_recusa)}</div>`:''}</td>
+          <td>${esc(num[i.id]||'—')}</td>
+          <td>${i.status==='pendente'?`<div class="row-actions">
+            <button class="ghost" data-edit="${i.id}">Editar</button>
+            <button class="ghost" data-cancel="${i.id}">Cancelar</button></div>`:''}</td>
+        </tr>`).join('');
+      }
+
+      qs("#linhas").addEventListener('click', async e=>{
+        const b=e.target.closest('button'); if(!b) return;
+        if(b.dataset.cancel){
+          if(!confirm('Cancelar este item? (não apaga; fica como cancelado)')) return;
+          const { error } = await sb.from("compras_itens").update({status:'cancelado'}).eq("id",b.dataset.cancel);
+          if(error){ msg.className="msg err"; msg.textContent=error.message; } else carregar();
+        } else if(b.dataset.edit){
+          const it=dados.find(x=>x.id===b.dataset.edit); abrir(it);
+        }
+      });
+
+      function abrir(it){
+        qs("#e-cat").innerHTML='<option value="">—</option>'+cats.map(c=>`<option ${it.categoria===c.nome?'selected':''}>${esc(c.nome)}</option>`).join('');
+        qs("#e-col").innerHTML='<option value="">—</option>'+cols.map(c=>`<option ${it.colecao===c.nome?'selected':''}>${esc(c.nome)}</option>`).join('');
+        qs("#e-forn").innerHTML='<option value="">—</option>'+forns.map(f=>`<option value="${f.id}" ${it.fornecedor_id===f.id?'selected':''}>${esc(f.nome)}</option>`).join('');
+        qs("#e-id").value=it.id; qs("#e-insumo").value=it.insumo||''; qs("#e-cor").value=it.cor||'';
+        qs("#e-un").value=it.unidade||'kg'; qs("#e-qtd").value=it.qtd??''; qs("#e-cu").value=it.custo_unit??'';
+        qs("#e-dl").value=it.data_limite||''; qs("#e-obs").value=it.obs||''; qs("#msg-ov").textContent='';
+        ov.classList.add('show');
+      }
+      document.querySelector('[data-close]').addEventListener('click',()=>ov.classList.remove('show'));
+
+      qs("#form").addEventListener('submit', async e=>{
+        e.preventDefault(); const m=qs("#msg-ov"); m.className="msg"; m.textContent="";
+        const cat=qs("#e-cat").value, col=qs("#e-col").value, forn=qs("#e-forn").value, insumo=qs("#e-insumo").value.trim(), qtd=parseFloat(qs("#e-qtd").value);
+        if(!cat||!col||!forn||!insumo||!(qtd>0)){ m.className="msg err"; m.textContent="Preencha categoria, coleção, fornecedor, insumo e qtd (>0)."; return; }
+        const cu=qs("#e-cu").value;
+        const { error } = await sb.from("compras_itens").update({
+          categoria:cat, colecao:col, fornecedor_id:forn, insumo, cor:qs("#e-cor").value||null,
+          unidade:qs("#e-un").value, qtd, custo_unit: cu===''?null:parseFloat(cu),
+          data_limite: qs("#e-dl").value||null, obs: qs("#e-obs").value||null
+        }).eq("id", qs("#e-id").value);
+        if(error){ m.className="msg err"; m.textContent=error.message; return; }
+        ov.classList.remove('show'); carregar();
+      });
+
+      await carregar();
+    })();
+  </script>
+</body>
+</html>
