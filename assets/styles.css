@@ -114,7 +114,7 @@ td button { padding: 6px 10px; font-size: 13px; }
 /* Modal simples ------------------------------------------------------- */
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; place-items: center; padding: 20px; }
 .overlay.show { display: grid; }
-.modal { width: 100%; max-width: 440px; }
+.modal { width: 100%; max-width: 440px; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow-y: auto; }
 .modal .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
 
 /* Faixa MODO TESTE (injetada pelo cabeçalho em todas as telas) */

@@ -140,6 +140,7 @@ Na chave `compras` do Gestão há categorias fora da lista / com grafia diferent
 - **A Fase M é UPSERT com o GESTÃO PREVALECENDO** (NÃO "do nothing"): quando o item já existe no Compras (mesma `import_chave`), os dados do **Gestão vencem** — `status`, `qtd`, valores, `pedido`, `NF`, `dataFatur`, `_compraPedidoId` etc. Motivo: um item pode estar **pendente** na cópia de teste (C1) e já **comprado/recebido** no Gestão; não pode reaparecer como pendente.
 - Itens do Gestão com `"insumo - cor"` juntos entram com o **texto inteiro em `insumo`** (não separar).
 - Gestão usa `_catDaSecaoPlanilha`, `deParaFornecedores` (chave do sistema_dados), `_colPLcasaNome`/`colecoesPL` — o C1 replica os mesmos; na Fase M reaproveitar.
+- **Avisos (C2) na virada:** itens migrados do Gestão entram com `avisado_em = now()` (= já avisados), para o e-mail de pendentes **não disparar com todo o histórico** na Fase M. Só o que nascer pendente depois da virada dispara aviso.
 
 ### C1 — FEITO (2026-12-09)
 - Migration `0006_compras_importar_planilha.sql`: coluna `aviso`; funções `compras_norm`, `compras_norm_col`, `compras_importar_planilha()` (SECURITY DEFINER, **só admin**, **só lê** sistema_dados). Identidade = `id` (import_chave); solicitação **preguiçosa** (sem delete); aviso "qtd nova" **acrescentado** (concat, sem repetir).
@@ -153,6 +154,7 @@ Na chave `compras` do Gestão há categorias fora da lista / com grafia diferent
 - Testado: pedido **TESTE-1** (EXCIM, R$ 10.995,59, 2 parcelas 5497,80/5497,79, rateio 1 grupo); reaprovar → erro; recusar sem motivo → erro.
 - **Nº do pedido em MODO TESTE = `TESTE-N`** (sequência `compras_pedido_seq_teste`). **Fase M / virada:** a sequência oficial começa em **(maior `_pedidoNum` do Gestão naquele dia + 1)**, lido do banco **na hora** — nunca número fixo. (Gestão já passou de 213; em 2026-12-15 estava em #219 e continua numerando.)
 - **Tela `aprovacao.html`** — publicada (2026-12-15): agrupa por coleção/fornecedor, ajuste na hora, preview de vencimentos (alerta passado/fim de semana/feriado nacional + Carnaval + Corpus Christi), aprovar/recusar, lista de pedidos aprovados. MODO TESTE.
+- **Fix Aprovação (2026-12-21):** modal travava porque `.modal` não rolava (tabela de parcelas + `#msg-ov` ficavam fora da tela). Correções: `.modal` ganhou `max-height: calc(100dvh-40px)` + `overflow-y:auto` (styles.css); preview/erro dão `scrollIntoView` e preview vazio avisa (nunca trava mudo); novo flag **`COMPRAS_CONFIG.MODO_TESTE`** (config.js) — em MODO TESTE o campo de número **some** e o pedido vai sempre `TESTE-N` (não aceita número digitado). Faixa MODO TESTE também passou a respeitar o flag (app.js). Testado no localhost (prazo 75/90/120). **Falta:** trava no servidor (recusar número digitado em MODO TESTE) — vai junto da migração 0012 (Fase E).
 
 ### Admin do Compras (2026-12-16) — corrigido
 - **Admin do Compras = `app_metadata.compras_papel='admin'`** (NÃO o `role` do Gestão/Painel). `compras_e_admin()` (migration `0010`) e a **Edge Function `compras-usuarios` v2** usam esse gate.
@@ -160,6 +162,12 @@ Na chave `compras` do Gestão há categorias fora da lista / com grafia diferent
 - A EF/telas **nunca** atribuem `compras_papel='admin'` (só os 3 compras_*); o admin do Compras **só se define por SQL**.
 - Depois dessa mudança é preciso **logout/login** no Compras (JWT novo).
 - Pendência menor: o *fallback* de `criado_por` em `compras_aprovar`/`compras_importar_planilha` (usado só sem sessão/cron, hoje desligado) ainda busca por `role='admin'` — alinhar para `compras_papel='admin'` quando ligar o cron.
+
+### C2 — aviso de pendentes por e-mail (2026-12-16)
+- **Migration `0011_compras_avisos`** (aplicada + arquivada): coluna `compras_itens.avisado_em timestamptz` (null = nunca avisado); funções `compras_avisos_listar()` (pendentes novos, **SEM R$**: coleção/fornecedor/insumo/cor/qtd/unidade/quem_pediu/data_limite + id) e `compras_avisos_marcar(uuid[])` (ack; só marca `pendente` e sem aviso). Ambas `SECURITY DEFINER`, `search_path=public`, **execute só `service_role`** (revogado de anon/authenticated/public).
+- **Edge Function `compras-avisos` v1** (deploy, `verify_jwt=false`): segredo em header `x-compras-secret` conferido em **tempo constante** (SHA-256+XOR); **fail-closed** 503 sem `COMPRAS_AVISOS_SECRET`; só POST; só ações `listar`/`ack`; `ack` exige UUIDs, máx 500; catch não vaza (console.error + `{"error":"Erro interno."}`). Nunca retorna R$. Arquivo: `supabase/functions/compras-avisos/index.ts`. Smoke test: 503 sem segredo ✓.
+- **Apps Script** `apps-script/compras-avisos.gs` (o usuário cola no script.google.com da conta financeirorokbox@): hora em hora, janela **8h–19h seg–sáb** (`America/Sao_Paulo`); `listar` → e-mail agrupado coleção/fornecedor → **ack só depois do envio OK** (lotes 500). Assunto "Compras Rokbox: N itens para aprovar" + link Aprovação. Script Properties: COMPRAS_AVISOS_URL / _SECRET / _TO / _APROVACAO_URL.
+- **CONCLUÍDA (2026-12-16):** segredo posto no Supabase + Apps Script criado e `instalarGatilho` rodado (gatilho de hora em hora instalado). Teste fim a fim OK: e-mail chegou com os 2 pendentes (Nagoya e Multifresh), `avisado_em` preenchido às 17:40, 2ª rodada **não** reenviou (lista zero). Em produção de hora em hora, janela 8h–19h seg–sáb.
 
 ### Futuro — NÃO fazer agora (anotado)
 - **Aba separada "Mão de obra"** (combinado em 2026-11-27): romaneios das oficinas; cada peça com a **coleção/PL**; **grade por tamanho** (P/M/G…) preenchida pela produção. Fica para uma parte própria, depois de A2/E/M.

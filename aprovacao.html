@@ -68,8 +68,11 @@
       <input id="a-datafat" type="date" />
       <label>Prazo em dias (do fornecedor, editável — ex.: 60,120)</label>
       <input id="a-prazo" type="text" />
-      <label>Número do pedido (opcional — vazio = TESTE-N automático)</label>
-      <input id="a-numero" type="text" placeholder="deixe vazio em modo teste" />
+      <div id="campo-numero">
+        <label>Número do pedido (opcional — vazio = TESTE-N automático)</label>
+        <input id="a-numero" type="text" placeholder="deixe vazio em modo teste" />
+      </div>
+      <div id="aviso-numero-teste" class="hint" style="display:none">Número do pedido: <b>TESTE-N</b> automático (MODO TESTE — número não é digitado).</div>
       <label>Observação (opcional)</label>
       <input id="a-obs" type="text" />
       <div style="margin-top:14px"><button class="ghost" id="btn-preview">Ver parcelas</button></div>
@@ -90,6 +93,13 @@
       const ctx = await protegerPagina({ exigirAdmin: true });
       if (!ctx) return;
       montarCabecalho(ctx);
+
+      const MODO_TESTE = (window.COMPRAS_CONFIG?.MODO_TESTE !== false);
+      // Em MODO TESTE o número é sempre TESTE-N automático: esconde o campo digitável.
+      if (MODO_TESTE) {
+        qs("#campo-numero").style.display = "none";
+        qs("#aviso-numero-teste").style.display = "";
+      }
 
       const msg = qs("#msg"), lista = qs("#lista"), ov = qs("#ov");
       let itens = [], fornMap = {}, perfMap = {}, sel = new Set();
@@ -248,26 +258,38 @@
         try{
           const { data, error } = await sb.rpc('compras_aprovar_preview',{p_itens:pItens(),p_data_fat:df,p_prazo_dias:pz});
           if(error) throw error;
+          const parcelas = (data && Array.isArray(data.parcelas)) ? data.parcelas : [];
+          if(!parcelas.length){
+            qs("#preview").innerHTML='';
+            qs("#btn-confirmar").disabled=true;
+            m.className="msg err"; m.textContent="O preview não retornou parcelas. Confira os valores e o prazo.";
+            m.scrollIntoView({block:'nearest'});
+            return;
+          }
           let html=`<table class="prev"><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Alerta</th></tr></thead><tbody>`;
-          (data.parcelas||[]).forEach(p=>{ const al=alertaData(p.vencimento);
-            html+=`<tr><td>${p.numero}/${p.total}</td><td>${p.vencimento.split('-').reverse().join('/')}</td><td>R$ ${money(p.valor)}</td><td class="warn-line">${al.length?('⚠ '+al.join(', ')):''}</td></tr>`; });
+          parcelas.forEach(p=>{ const al = p.vencimento ? alertaData(p.vencimento) : [];
+            const venc = p.vencimento ? p.vencimento.split('-').reverse().join('/') : '—';
+            html+=`<tr><td>${p.numero}/${p.total}</td><td>${venc}</td><td>R$ ${money(p.valor)}</td><td class="warn-line">${al.length?('⚠ '+al.join(', ')):''}</td></tr>`; });
           html+=`</tbody></table><div class="hint" style="margin-top:6px">Total: R$ ${money(data.total)}</div>`;
           qs("#preview").innerHTML=html;
           qs("#btn-confirmar").disabled=false;
-        }catch(e){ m.className="msg err"; m.textContent=e.message; }
+          qs("#preview").scrollIntoView({block:'nearest'});
+        }catch(e){ m.className="msg err"; m.textContent=(e&&e.message)?e.message:"Erro ao gerar o preview."; m.scrollIntoView({block:'nearest'}); }
       });
 
       qs("#btn-confirmar").addEventListener('click', async ()=>{
         const m=qs("#msg-ov"); m.className="msg"; m.textContent="";
         const emp=qs("#a-empresa").value, df=qs("#a-datafat").value, pz=parsePrazo();
         if(!emp){ m.className="msg err"; m.textContent="Escolha a empresa."; return; }
+        // MODO TESTE: nunca envia número digitado -> sempre TESTE-N automático.
+        const numero = MODO_TESTE ? null : (qs("#a-numero").value.trim() || null);
         try{
-          const { data, error } = await sb.rpc('compras_aprovar',{p_itens:pItens(),p_empresa:emp,p_data_fat:df,p_prazo_dias:pz,p_numero:qs("#a-numero").value||null,p_obs:qs("#a-obs").value||null});
+          const { data, error } = await sb.rpc('compras_aprovar',{p_itens:pItens(),p_empresa:emp,p_data_fat:df,p_prazo_dias:pz,p_numero:numero,p_obs:qs("#a-obs").value||null});
           if(error) throw error;
           ov.classList.remove('show');
           msg.className="msg ok"; msg.textContent=`Pedido ${data.numero} criado (R$ ${money(data.valor_total)}, ${data.parcelas} parcela(s)).`;
           await carregar();
-        }catch(e){ m.className="msg err"; m.textContent=e.message; }
+        }catch(e){ m.className="msg err"; m.textContent=(e&&e.message)?e.message:"Erro ao aprovar."; m.scrollIntoView({block:'nearest'}); }
       });
 
       // ---- pedidos aprovados ----

@@ -147,7 +147,7 @@ function montarCabecalho(ctx) {
   const b = qs("#btn-sair");
   if (b) b.addEventListener("click", sair);
   // Faixa MODO TESTE em todas as telas (uma vez), logo abaixo do cabeçalho.
-  if (!document.getElementById("modo-teste-faixa")) {
+  if ((window.COMPRAS_CONFIG?.MODO_TESTE !== false) && !document.getElementById("modo-teste-faixa")) {
     const d = document.createElement("div");
     d.id = "modo-teste-faixa";
     d.className = "modo-teste";
