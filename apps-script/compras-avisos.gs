@@ -6,7 +6,7 @@
  * Script Properties necessárias (Configurações do projeto):
  *   COMPRAS_AVISOS_URL     = https://xqpqweknlafgtvosqxia.supabase.co/functions/v1/compras-avisos
  *   COMPRAS_AVISOS_SECRET  = (o mesmo segredo setado no Supabase, env COMPRAS_AVISOS_SECRET)
- *   COMPRAS_AVISOS_TO      = financeirorokbox@gmail.com
+ *   COMPRAS_AVISOS_TO      = <e-mail do admin (destinatário dos avisos)>
  *   COMPRAS_APROVACAO_URL  = https://financeirorokbox-stack.github.io/compras-rokbox/aprovacao.html
  *
  * Instalação: rode instalarGatilho() UMA vez (autoriza Gmail + conexão externa).
