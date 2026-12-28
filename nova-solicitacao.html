@@ -67,12 +67,12 @@
       const uid = ctx.session.user.id;
 
       const [rc, rk, rf] = await Promise.all([
-        sb.from("compras_categorias").select("nome,grupo,ordem").eq("ativa",true).order("ordem"),
+        sb.from("compras_categorias").select("nome,grupo,ordem,tipo").eq("ativa",true).order("ordem"),
         sb.from("compras_colecoes").select("nome").eq("ativa",true).order("nome"),
         sb.from("compras_fornecedores").select("id,nome,tipo").eq("ativo",true).order("nome"),
       ]);
       const cats=rc.data||[], cols=rk.data||[], forns=rf.data||[];
-      const optC = '<option value="">—</option>'+cats.map(c=>`<option>${esc(c.nome)}</option>`).join('');
+      const optC = '<option value="">—</option>'+cats.map(c=>`<option data-tipo="${esc(c.tipo||'producao')}">${esc(c.nome)}</option>`).join('');
       const optK = '<option value="">—</option>'+cols.map(c=>`<option>${esc(c.nome)}</option>`).join('');
       const optF = '<option value="">—</option>'+forns.map(f=>`<option value="${f.id}" data-tipo="${esc(f.tipo||'')}">${esc(f.nome)}</option>`).join('');
 
@@ -87,8 +87,12 @@
         node.querySelector('.forn').innerHTML=optF;
         node.querySelector('.rm').addEventListener('click', ()=>{ node.remove(); renumerar(); total(); });
         node.querySelector('.cat').addEventListener('change', e=>{
-          const v=e.target.value.toUpperCase(); const un=node.querySelector('.un');
+          const opt=e.target.selectedOptions[0]; const v=e.target.value.toUpperCase();
+          const un=node.querySelector('.un'); const col=node.querySelector('.col');
           if(v.startsWith('TECIDO')) un.value='kg'; else if(v.startsWith('AVIAMENTO')) un.value='un';
+          const geral = opt && opt.dataset.tipo==='geral';
+          if(geral){ col.value=''; col.disabled=true; col.title='Compras gerais não usam coleção.'; }
+          else { col.disabled=false; col.title=''; }
         });
         node.querySelectorAll('.qtd,.cu').forEach(i=>i.addEventListener('input',total));
         cont.appendChild(node); renumerar(); total();
@@ -105,10 +109,13 @@
         const rows=[]; let erro="";
         [...cont.children].forEach((it,i)=>{
           const g=s=>it.querySelector(s).value.trim();
-          const categoria=g('.cat'), colecao=g('.col'), forn=it.querySelector('.forn').value, insumo=g('.insumo');
+          const catEl=it.querySelector('.cat');
+          const categoria=catEl.value.trim(), colecao=g('.col'), forn=it.querySelector('.forn').value, insumo=g('.insumo');
+          const catTipo=(catEl.selectedOptions[0]&&catEl.selectedOptions[0].dataset.tipo)||'producao';
+          const precisaCol = catTipo!=='geral';
           const qtd=parseFloat(it.querySelector('.qtd').value), un=g('.un'), cu=it.querySelector('.cu').value;
-          if(!categoria||!colecao||!forn||!insumo||!(qtd>0)||!un){ erro=erro||`Item ${i+1}: preencha categoria, coleção, fornecedor, insumo, qtd (>0) e unidade.`; return; }
-          rows.push({ categoria, colecao, fornecedor_id:forn, insumo, cor:g('.cor')||null, qtd, unidade:un,
+          if(!categoria||(precisaCol&&!colecao)||!forn||!insumo||!(qtd>0)||!un){ erro=erro||`Item ${i+1}: preencha categoria${precisaCol?', coleção':''}, fornecedor, insumo, qtd (>0) e unidade.`; return; }
+          rows.push({ categoria, colecao: colecao||null, fornecedor_id:forn, insumo, cor:g('.cor')||null, qtd, unidade:un,
             custo_unit: cu===''?null:parseFloat(cu), data_limite: g('.dl')||null, obs: g('.obs')||null, status:'pendente' });
         });
         if(erro){ msg.className="msg err"; msg.textContent=erro; return; }

@@ -125,14 +125,17 @@
         const mmdd=String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
         if(feriadosNacionais(d.getFullYear()).has(mmdd)) out.push('feriado/sem expediente bancário'); return out; }
 
+      let catTipo={};
       async function carregar() {
         msg.className="msg"; msg.textContent=""; sel.clear();
-        const [rf, rp, ri] = await Promise.all([
+        const [rf, rp, ri, rcat] = await Promise.all([
           sb.from("compras_fornecedores").select("id,nome,prazo_dias,quem_pede"),
           sb.from("compras_perfis").select("user_id,nome"),
           sb.from("compras_itens").select("id,insumo,cor,qtd,unidade,custo_unit,frete,desconto,custo_total,categoria,colecao,fornecedor_id,fornecedor_texto,aviso,data_limite,solic:compras_solicitacoes(criado_por,origem)").eq("status","pendente"),
+          sb.from("compras_categorias").select("nome,tipo"),
         ]);
         if (ri.error) { msg.className="msg err"; msg.textContent=ri.error.message; return; }
+        catTipo={}; (rcat.data||[]).forEach(c=>catTipo[c.nome]=c.tipo||'producao');
         fornMap={}; (rf.data||[]).forEach(f=>fornMap[f.id]=f);
         perfMap={}; (rp.data||[]).forEach(p=>perfMap[p.user_id]=p.nome);
         itens = ri.data||[];
@@ -167,12 +170,13 @@
             const its=porCol[col][fn];
             html+=`<div class="grp-forn"><div class="cab">🏭 ${esc(fn)} <span class="pill">${its.length} item(ns)</span></div>${cab}`;
             its.forEach(it=>{
-              const falta=[]; if(!it.categoria) falta.push('categoria'); if(!it.colecao) falta.push('coleção'); if(!it.fornecedor_id) falta.push('fornecedor');
-              html+=`<div class="it" data-id="${it.id}" data-forn="${it.fornecedor_id||''}">
+              const tipo = catTipo[it.categoria] || 'producao';
+              const falta=[]; if(!it.categoria) falta.push('categoria'); if(!it.colecao && tipo!=='geral') falta.push('coleção'); if(!it.fornecedor_id) falta.push('fornecedor');
+              html+=`<div class="it" data-id="${it.id}" data-forn="${it.fornecedor_id||''}" data-tipo="${esc(tipo)}">
                 <input type="checkbox" class="chk" ${falta.length?'disabled title="resolva o que falta antes"':''}/>
                 <div>${esc(it.insumo||'')}${it.cor?' — '+esc(it.cor):''}
                   ${it.aviso?`<div class="avisoit">⚠ ${esc(it.aviso)}</div>`:''}
-                  ${falta.length?`<div class="falta">falta: ${falta.join(', ')}</div>`:`<div class="hint">${esc(it.categoria)} · ${esc(it.colecao)}</div>`}
+                  ${falta.length?`<div class="falta">falta: ${falta.join(', ')}</div>`:`<div class="hint">${esc(it.categoria)}${it.colecao?' · '+esc(it.colecao):(tipo==='geral'?' · (compra geral)':'')}</div>`}
                 </div>
                 <div><input class="v" data-k="qtd" value="${it.qtd??''}" data-orig="${it.qtd??''}"/><div class="orig" data-for="qtd"></div></div>
                 <div>${esc(it.unidade||'')}</div>
@@ -214,6 +218,8 @@
         bRe.disabled = rows.length===0;
         if(rows.length===0){ info.textContent='Nenhum item selecionado'; bAp.disabled=true; return; }
         if(forns.size>1){ info.textContent=`${rows.length} selecionados — ⚠ de fornecedores diferentes (selecione de um só)`; bAp.disabled=true; return; }
+        const tipos=new Set(rows.map(r=>r.dataset.tipo));
+        if(tipos.size>1){ info.textContent=`${rows.length} selecionados — ⚠ não misture compras de produção e gerais no mesmo pedido`; bAp.disabled=true; return; }
         const soma=rows.reduce((s,r)=>{const v=valAjust(r);return s+v.qtd*v.custo_unit+v.frete-v.desconto;},0);
         info.textContent=`${rows.length} item(ns) · R$ ${money(soma)}`;
         bAp.disabled=false;
