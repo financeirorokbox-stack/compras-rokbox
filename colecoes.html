@@ -5,47 +5,106 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Compras Rokbox — Coleções</title>
   <link rel="stylesheet" href="assets/styles.css" />
+  <style>
+    .form-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+    .prevnome { margin-top:12px; padding:10px 12px; background:var(--card-2); border:1px solid var(--line); border-radius:9px; font-size:14px; }
+    .prevnome b { color:var(--txt); }
+    .bar { height:10px; border-radius:999px; background:var(--card-2); border:1px solid var(--line); overflow:hidden; min-width:120px; }
+    .bar > span { display:block; height:100%; border-radius:999px; }
+    .bar .v-ok { background:var(--ok); }
+    .bar .v-warn { background:var(--warn); }
+    .bar .v-over { background:var(--accent); }
+    .pct { font-size:12px; color:var(--muted); white-space:nowrap; }
+    .pct.over { color:var(--accent); font-weight:700; }
+    .pct.warn { color:var(--warn); font-weight:700; }
+    td.num { text-align:right; white-space:nowrap; }
+    .tipo-pill { font-size:11px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); text-transform:uppercase; }
+    .sub2 { color:var(--muted); font-size:13px; margin:0 0 10px; }
+  </style>
 </head>
 <body>
   <header id="topbar"></header>
   <main class="wrap">
+
+    <!-- FORM: nova / editar coleção -->
     <div class="card">
-      <div class="toolbar">
-        <h2>Coleções</h2>
-        <input id="busca" placeholder="Buscar…" style="max-width:200px" />
-        <select id="filtro" style="max-width:160px">
+      <h1 id="form-titulo">Nova coleção</h1>
+      <p class="sub2">O nome é gerado pelo sistema a partir dos campos. Não pode haver dois nomes iguais (sem diferenciar maiúsculas).</p>
+      <form id="form">
+        <input type="hidden" id="c-id" />
+        <div class="form-grid">
+          <div>
+            <label>Tipo</label>
+            <select id="c-tipo">
+              <option value="rokbox">Rokbox</option>
+              <option value="pl">PL (Private Label)</option>
+              <option value="wl">White Label</option>
+            </select>
+          </div>
+          <div id="campo-mes" data-tipo="rokbox">
+            <label>Mês <span class="hint">(obrigatório)</span></label>
+            <input id="c-mes" type="text" placeholder="ex.: Dezembro 2026" />
+          </div>
+          <div id="campo-nome" data-tipo="rokbox">
+            <label>Nome <span class="hint">(opcional)</span></label>
+            <input id="c-nome" type="text" placeholder="ex.: Orla" />
+          </div>
+          <div id="campo-cliente" data-tipo="pl wl" style="display:none">
+            <label>Cliente <span class="hint">(obrigatório)</span></label>
+            <input id="c-cliente" type="text" placeholder="ex.: Packety" />
+          </div>
+          <div id="campo-pedido" data-tipo="pl wl" style="display:none">
+            <label>Nº do pedido <span class="hint">(obrigatório)</span></label>
+            <input id="c-pedido" type="text" placeholder="ex.: 467" />
+          </div>
+          <div>
+            <label>Budget (R$) <span class="hint">(opcional)</span></label>
+            <input id="c-budget" type="number" step="0.01" min="0" placeholder="deixe vazio p/ não mexer" />
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:14px">
+          <input id="c-ativa" type="checkbox" checked style="width:auto" /> Ativa (aparece na lista de seleção)
+        </label>
+        <div class="prevnome">Nome gerado: <b id="prev-nome">—</b></div>
+        <div style="margin-top:16px;display:flex;gap:10px">
+          <button type="submit" id="btn-salvar">Salvar coleção</button>
+          <button type="button" class="ghost" id="btn-cancelar" style="display:none">Cancelar edição</button>
+        </div>
+        <div id="msg-form" class="msg"></div>
+      </form>
+    </div>
+
+    <!-- NOVAS: gasto x budget -->
+    <div class="card" style="margin-top:20px">
+      <div class="toolbar"><h2>Coleções — gasto × budget</h2>
+        <div class="spacer"></div>
+        <button class="ghost" id="btn-reload">Recarregar</button>
+      </div>
+      <p class="hint">Produção (Rokbox, PL, White Label). Gasto = soma dos pedidos não cancelados. Coleções antigas (legado) ficam fora deste painel.</p>
+      <div id="msg" class="msg"></div>
+      <table>
+        <thead><tr><th>Coleção</th><th>Tipo</th><th class="num">Budget</th><th class="num">Gasto</th><th style="width:220px">Uso</th><th>Status</th><th></th></tr></thead>
+        <tbody id="linhas"><tr><td colspan="7" class="hint">Carregando…</td></tr></tbody>
+      </table>
+    </div>
+
+    <!-- LEGADAS -->
+    <div class="card" style="margin-top:20px">
+      <div class="toolbar"><h2>Coleções antigas (legado)</h2>
+        <input id="busca-leg" placeholder="Buscar…" style="max-width:200px" />
+        <select id="filtro-leg" style="max-width:150px">
           <option value="todas">Todas</option>
           <option value="ativas">Só ativas</option>
           <option value="inativas">Só inativas</option>
         </select>
-        <div class="spacer"></div>
-        <button id="btn-novo">+ Nova coleção</button>
       </div>
-      <p class="hint">Admin inclui, renomeia e ativa/desativa. Desativar tira da lista de seleção — não apaga.</p>
-      <div id="msg" class="msg"></div>
+      <p class="hint">Só consulta e ativar/desativar — nome preservado, sem regras novas. Desativar tira da lista de seleção; não apaga.</p>
       <table>
         <thead><tr><th>Nome</th><th>Status</th><th></th></tr></thead>
-        <tbody id="linhas"><tr><td colspan="3" class="hint">Carregando…</td></tr></tbody>
+        <tbody id="linhas-leg"><tr><td colspan="3" class="hint">Carregando…</td></tr></tbody>
       </table>
     </div>
   </main>
-
-  <div class="overlay" id="ov">
-    <form class="card modal" id="form">
-      <h2 id="ov-titulo">Nova coleção</h2>
-      <input type="hidden" id="c-id" />
-      <label>Nome</label>
-      <input id="c-nome" type="text" required />
-      <label style="display:flex;align-items:center;gap:8px;margin-top:14px">
-        <input id="c-ativa" type="checkbox" checked style="width:auto" /> Ativa
-      </label>
-      <div class="actions">
-        <button type="button" class="ghost" data-close>Cancelar</button>
-        <button type="submit">Salvar</button>
-      </div>
-      <div id="msg-form" class="msg"></div>
-    </form>
-  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
   <script src="assets/config.js"></script>
@@ -56,79 +115,168 @@
       if (!ctx) return;
       montarCabecalho(ctx);
 
-      const linhas = qs("#linhas"), msg = qs("#msg"), ov = qs("#ov");
-      let dados = [];
+      const msg = qs("#msg"), msgF = qs("#msg-form");
+      let legadas = [];
       function esc(t){ return String(t ?? "").replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+      function money(n){ return (Math.round((+n||0)*100)/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+      const b = s => String(s ?? "").trim();
 
+      // Espelha public.compras_colecao_nome (o banco é a fonte final da verdade).
+      function previewNome(tipo, nome, mes, cliente, pedido){
+        if (tipo === 'rokbox') return ('Coleção ' + (b(nome) ? b(nome) + ' ' : '') + b(mes)).trim();
+        if (tipo === 'pl')     return ('PL ' + b(cliente) + ' pedido ' + b(pedido)).trim();
+        if (tipo === 'wl')     return ('WL ' + b(cliente) + ' pedido ' + b(pedido)).trim();
+        return '';
+      }
+
+      // ---- Form: campos por tipo + prévia --------------------------------
+      function aplicarTipo() {
+        const tipo = qs("#c-tipo").value;
+        document.querySelectorAll('[data-tipo]').forEach(el => {
+          el.style.display = el.dataset.tipo.split(' ').includes(tipo) ? '' : 'none';
+        });
+        atualizarPrev();
+      }
+      function atualizarPrev() {
+        const nome = previewNome(qs("#c-tipo").value, qs("#c-nome").value, qs("#c-mes").value, qs("#c-cliente").value, qs("#c-pedido").value);
+        qs("#prev-nome").textContent = nome || '—';
+      }
+      ["#c-tipo","#c-nome","#c-mes","#c-cliente","#c-pedido"].forEach(s => {
+        qs(s).addEventListener('input', atualizarPrev);
+      });
+      qs("#c-tipo").addEventListener('change', aplicarTipo);
+
+      function limparForm() {
+        qs("#c-id").value = ""; qs("#c-tipo").value = "rokbox";
+        qs("#c-nome").value = ""; qs("#c-mes").value = ""; qs("#c-cliente").value = ""; qs("#c-pedido").value = "";
+        qs("#c-budget").value = ""; qs("#c-ativa").checked = true;
+        qs("#form-titulo").textContent = "Nova coleção";
+        qs("#btn-salvar").textContent = "Salvar coleção";
+        qs("#btn-cancelar").style.display = "none";
+        msgF.className = "msg"; msgF.textContent = "";
+        aplicarTipo();
+      }
+      qs("#btn-cancelar").addEventListener('click', limparForm);
+
+      async function editar(id, budget) {
+        const { data, error } = await sb.from("compras_colecoes")
+          .select("id,tipo,nome,mes,cliente,pedido,ativa").eq("id", id).maybeSingle();
+        if (error || !data) { msg.className="msg err"; msg.textContent = error?.message || "Coleção não encontrada."; return; }
+        qs("#c-id").value = data.id; qs("#c-tipo").value = data.tipo;
+        qs("#c-nome").value = data.nome || ""; qs("#c-mes").value = data.mes || "";
+        qs("#c-cliente").value = data.cliente || ""; qs("#c-pedido").value = data.pedido || "";
+        qs("#c-budget").value = (budget != null ? budget : "");
+        qs("#c-ativa").checked = !!data.ativa;
+        qs("#form-titulo").textContent = "Editar coleção";
+        qs("#btn-salvar").textContent = "Salvar alterações";
+        qs("#btn-cancelar").style.display = "";
+        msgF.className = "msg"; msgF.textContent = "";
+        aplicarTipo();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      qs("#form").addEventListener('submit', async (e) => {
+        e.preventDefault();
+        msgF.className = "msg"; msgF.textContent = "";
+        const bud = qs("#c-budget").value;
+        const args = {
+          p_tipo: qs("#c-tipo").value,
+          p_nome: b(qs("#c-nome").value) || null,
+          p_mes: b(qs("#c-mes").value) || null,
+          p_cliente: b(qs("#c-cliente").value) || null,
+          p_pedido: b(qs("#c-pedido").value) || null,
+          p_budget: bud === "" ? null : parseFloat(bud),
+          p_ativa: qs("#c-ativa").checked,
+          p_id: qs("#c-id").value || null,
+        };
+        const { data, error } = await sb.rpc("compras_colecao_salvar", args);
+        if (error) { msgF.className = "msg err"; msgF.textContent = error.message; return; }
+        msgF.className = "msg ok"; msgF.textContent = `Salvo: ${data.nome_exibicao}`;
+        limparForm();
+        await carregar();
+      });
+
+      // ---- Tabela gasto x budget (novas) ---------------------------------
       async function carregar() {
-        msg.className="msg"; msg.textContent="";
-        const { data, error } = await sb.from("compras_colecoes").select("id, nome, ativa").order("nome");
-        if (error) { msg.className="msg err"; msg.textContent = error.message; return; }
-        dados = data || [];
-        render();
-      }
-
-      function render() {
-        const q = qs("#busca").value.trim().toLowerCase();
-        const f = qs("#filtro").value;
-        const lista = dados.filter(c =>
-          (!q || (c.nome||"").toLowerCase().includes(q)) &&
-          (f==="todas" || (f==="ativas" && c.ativa) || (f==="inativas" && !c.ativa)));
-        if (!lista.length) { linhas.innerHTML = '<tr><td colspan="3" class="hint">Nenhuma coleção.</td></tr>'; return; }
-        linhas.innerHTML = lista.map(c => `
-          <tr>
-            <td>${esc(c.nome)}</td>
-            <td><span class="badge ${c.ativa?"on":"off"}">${c.ativa?"Ativa":"Inativa"}</span></td>
+        msg.className = "msg"; msg.textContent = "";
+        const { data, error } = await sb.rpc("compras_colecoes_gasto");
+        const tb = qs("#linhas");
+        if (error) { tb.innerHTML = `<tr><td colspan="7" class="msg err">${esc(error.message)}</td></tr>`; return; }
+        const rows = data || [];
+        if (!rows.length) { tb.innerHTML = '<tr><td colspan="7" class="hint">Nenhuma coleção nova ainda. Cadastre acima.</td></tr>'; return; }
+        tb.innerHTML = rows.map(r => {
+          const budget = +r.budget || 0, gasto = +r.gasto || 0;
+          const pct = r.pct != null ? +r.pct : (budget > 0 ? Math.round(gasto*1000/budget)/10 : null);
+          let barHtml = '<span class="hint">sem budget</span>', pctHtml = '<span class="pct">—</span>';
+          if (budget > 0) {
+            const cls = pct > 100 ? 'v-over' : (pct > 85 ? 'v-warn' : 'v-ok');
+            const pcls = pct > 100 ? 'pct over' : (pct > 85 ? 'pct warn' : 'pct');
+            barHtml = `<div class="bar"><span class="${cls}" style="width:${Math.min(pct,100)}%"></span></div>`;
+            pctHtml = `<span class="${pcls}">${money(pct)}%</span>`;
+          }
+          const tipoLabel = { rokbox:'Rokbox', pl:'PL', wl:'WL' }[r.tipo] || r.tipo;
+          return `<tr>
+            <td>${esc(r.nome)}</td>
+            <td><span class="tipo-pill">${esc(tipoLabel)}</span></td>
+            <td class="num">${budget>0?('R$ '+money(budget)):'—'}</td>
+            <td class="num">R$ ${money(gasto)}</td>
+            <td><div style="display:flex;align-items:center;gap:8px">${barHtml}${pctHtml}</div></td>
+            <td><span class="badge ${r.ativa?'on':'off'}">${r.ativa?'Ativa':'Inativa'}</span></td>
             <td><div class="row-actions">
-              <button class="ghost" data-editar="${c.id}">Renomear</button>
-              <button class="ghost" data-toggle="${c.id}" data-ativa="${c.ativa}">${c.ativa?"Desativar":"Reativar"}</button>
+              <button class="ghost" data-editar="${r.colecao_id}" data-budget="${budget}">Editar</button>
+              <button class="ghost" data-toggle="${r.colecao_id}" data-ativa="${r.ativa}">${r.ativa?'Desativar':'Reativar'}</button>
             </div></td>
-          </tr>`).join("");
+          </tr>`;
+        }).join("");
       }
 
-      qs("#busca").addEventListener("input", render);
-      qs("#filtro").addEventListener("change", render);
-
-      function abrir(c) {
-        qs("#ov-titulo").textContent = c ? "Renomear coleção" : "Nova coleção";
-        qs("#c-id").value = c?.id || "";
-        qs("#c-nome").value = c?.nome || "";
-        qs("#c-ativa").checked = c ? !!c.ativa : true;
-        qs("#msg-form").textContent = "";
-        ov.classList.add("show");
-      }
-
-      qs("#btn-novo").addEventListener("click", () => abrir(null));
-      document.querySelector("[data-close]").addEventListener("click", () => ov.classList.remove("show"));
-
-      linhas.addEventListener("click", async (e) => {
-        const b = e.target.closest("button"); if (!b) return;
-        if (b.dataset.editar) { abrir(dados.find(x => x.id === b.dataset.editar)); return; }
-        if (b.dataset.toggle) {
-          const { error } = await sb.from("compras_colecoes").update({ ativa: b.dataset.ativa !== "true" }).eq("id", b.dataset.toggle);
+      qs("#linhas").addEventListener('click', async (e) => {
+        const btn = e.target.closest('button'); if (!btn) return;
+        if (btn.dataset.editar) { editar(btn.dataset.editar, btn.dataset.budget !== '0' ? +btn.dataset.budget : 0); return; }
+        if (btn.dataset.toggle) {
+          const { error } = await sb.from("compras_colecoes").update({ ativa: btn.dataset.ativa !== "true" }).eq("id", btn.dataset.toggle);
           if (error) { msg.className="msg err"; msg.textContent = error.message; return; }
           await carregar();
         }
       });
+      qs("#btn-reload").addEventListener('click', carregar);
 
-      qs("#form").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const m = qs("#msg-form"); m.className="msg"; m.textContent="";
-        const row = { nome: qs("#c-nome").value.trim(), ativa: qs("#c-ativa").checked };
-        const id = qs("#c-id").value;
-        const resp = id
-          ? await sb.from("compras_colecoes").update(row).eq("id", id)
-          : await sb.from("compras_colecoes").insert(row);
-        if (resp.error) {
-          m.className="msg err";
-          m.textContent = resp.error.code === "23505" ? "Já existe uma coleção com esse nome." : resp.error.message;
-          return;
-        }
-        ov.classList.remove("show");
-        await carregar();
+      // ---- Legadas -------------------------------------------------------
+      async function carregarLegadas() {
+        const { data, error } = await sb.from("compras_colecoes")
+          .select("id,nome_exibicao,ativa").eq("tipo","legado").order("nome_exibicao");
+        if (error) { qs("#linhas-leg").innerHTML = `<tr><td colspan="3" class="msg err">${esc(error.message)}</td></tr>`; return; }
+        legadas = data || []; renderLegadas();
+      }
+      function renderLegadas() {
+        const q = qs("#busca-leg").value.trim().toLowerCase();
+        const f = qs("#filtro-leg").value;
+        const lista = legadas.filter(c =>
+          (!q || (c.nome_exibicao||"").toLowerCase().includes(q)) &&
+          (f==="todas" || (f==="ativas" && c.ativa) || (f==="inativas" && !c.ativa)));
+        const tb = qs("#linhas-leg");
+        if (!lista.length) { tb.innerHTML = '<tr><td colspan="3" class="hint">Nenhuma.</td></tr>'; return; }
+        tb.innerHTML = lista.map(c => `
+          <tr>
+            <td>${esc(c.nome_exibicao)}</td>
+            <td><span class="badge ${c.ativa?'on':'off'}">${c.ativa?'Ativa':'Inativa'}</span></td>
+            <td><div class="row-actions">
+              <button class="ghost" data-toggle-leg="${c.id}" data-ativa="${c.ativa}">${c.ativa?'Desativar':'Reativar'}</button>
+            </div></td>
+          </tr>`).join("");
+      }
+      qs("#busca-leg").addEventListener('input', renderLegadas);
+      qs("#filtro-leg").addEventListener('change', renderLegadas);
+      qs("#linhas-leg").addEventListener('click', async (e) => {
+        const btn = e.target.closest('button'); if (!btn || !btn.dataset.toggleLeg) return;
+        const { error } = await sb.from("compras_colecoes").update({ ativa: btn.dataset.ativa !== "true" }).eq("id", btn.dataset.toggleLeg);
+        if (error) { msg.className="msg err"; msg.textContent = error.message; return; }
+        await carregarLegadas();
       });
 
+      limparForm();
       await carregar();
+      await carregarLegadas();
     })();
   </script>
 </body>
