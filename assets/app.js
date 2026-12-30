@@ -137,7 +137,7 @@ function montarCabecalho(ctx) {
       <a href="andamento.html">Andamento</a>
       ${ctx.admin ? '<a href="aprovacao.html">Aprovação</a>' : ""}
       ${ctx.admin ? '<a href="fornecedores.html">Fornecedores</a>' : ""}
-      ${ctx.admin ? '<a href="colecoes.html">Coleções</a>' : ""}
+      ${(ctx.admin || ctx.papel === 'compras_estilista') ? '<a href="colecoes.html">Coleções</a>' : ""}
       ${ctx.admin ? '<a href="usuarios.html">Usuários</a>' : ""}
     </nav>
     <div class="user">
